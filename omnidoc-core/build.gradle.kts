@@ -49,7 +49,7 @@ publishing {
 
 dependencies {
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.core:core-ktx:1.20.0")
 
     testImplementation("junit:junit:4.13.2")
     // Android's own is a stub on the computer the tests are run on
