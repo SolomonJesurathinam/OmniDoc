@@ -1,9 +1,7 @@
+# New versions of the libraries are taken by hand, as they often need a newer Android Gradle plugin.
+# Security fixes for them still come by themselves, from the repository's settings.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
-  - package-ecosystem: gradle
-    directory: /
-    schedule: { interval: monthly }
-    open-pull-requests-limit: 3
