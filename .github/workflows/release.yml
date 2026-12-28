@@ -1,0 +1,50 @@
+name: Release
+
+# Pushing a tag such as v1.0.1 builds, signs and uploads that version to Maven Central. It is not public yet at the end
+# of this: a person looks at it on https://central.sonatype.com/publishing and presses Publish there.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Holds the four secrets below
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag and version agree
+        run: grep -qxF "omnidoc.version=${GITHUB_REF_NAME#v}" gradle.properties
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - name: Test
+        run: ./gradlew testDebugUnitTest
+      - name: Build and sign
+        env:
+          ORG_GRADLE_PROJECT_signingKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          test -n "$ORG_GRADLE_PROJECT_signingKey" || { echo "SIGNING_KEY is not set"; exit 1; }
+          ./gradlew centralBundle
+      - name: Upload to Maven Central
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: |
+          token=$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 -w0)
+          echo "::add-mask::$token"
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $token" \
+            -F "bundle=@build/central-bundle.zip" \
+            "https://central.sonatype.com/api/v1/publisher/upload?publishingType=USER_MANAGED&name=omnidoc-${GITHUB_REF_NAME#v}"

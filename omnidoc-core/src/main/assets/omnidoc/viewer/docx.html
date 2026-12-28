@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- The policy in ViewerPolicy.kt, which says why each part is there. ViewerPolicyTest
+     keeps this copy word for word the same as that one, in every page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Word document</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="night.css">
+<link rel="stylesheet" href="view.css">
+<style>
+  /* No viewport meta on this page, so the WebView lays out at its 980 CSS px default
+     and zooms that down to fit the screen. That shrinks the status card along with
+     everything else; app.css multiplies it back up by this. See the token there. */
+  :root { --vw-zoom: 2.75; }
+
+  /* Turns off Chromium's own double tap zoom, which fits the block under the finger to the
+     screen and so took a page in by a fifth, or a paragraph by two fifths. DoubleTapZoom.kt
+     zooms a double tap instead, and would zoom twice without this line. A pinch is as it
+     was. */
+  html { touch-action: manipulation; }
+
+  /*
+   * Where the document sits when there is less of it than there is screen, the same as
+   * pdf.html and pptx.html do.
+   *
+   * docx-preview's own stylesheet makes this a column flex container with align-items:
+   * center, which puts a page in the middle from side to side; justify-content adds the
+   * other axis. It depends on that vendored file, and fails safe: a wrapper that stopped
+   * being flex would leave the page at the top.
+   *
+   * min-height leaves the wrapper free to grow, so a document longer than the screen has
+   * no free space to distribute and lays out exactly as it did. Only one that already
+   * fits moves. border-box, or the 16px of padding would fall outside the height and give
+   * every short document a little scroll to pull against.
+   *
+   * --vw-fit rather than 100vh: see vwFitHeight() in app.js. It matters here for a
+   * landscape page, which at 1056 px is wider than the 980 the WebView lays out at, and
+   * where 100vh stops being the height the reader can see.
+   */
+  .docx-wrapper {
+    background: var(--vw-ground) !important;
+    padding: 16px 8px !important;
+    box-sizing: border-box;
+    /* Less the room kept for the title bar above, as pdf.html does */
+    min-height: calc(var(--vw-fit, 100vh) - var(--vw-top, 0px) - var(--vw-foot-room, 0px));
+    justify-content: center;
+  }
+  /*
+   * A page fills the width of the screen, the way a PDF page and a slide already do.
+   *
+   * docx-preview writes the section its real paper width, 612pt for Letter and 595pt for
+   * A4, which lands at 816 and 794 CSS px against the 980 this WebView lays out at, so
+   * left alone it would leave a sixth of the screen as ground.
+   *
+   * zoom and not transform: scale, and that is the whole reason this is workable. A
+   * transform paints at a different size and leaves the layout box alone, so the page
+   * would sit in a hole its old size and the centring above would be measuring the wrong
+   * box. zoom scales the layout too, so every height that follows from the page still
+   * adds up. Nothing is reflowed and no line break moves; it is the same page, larger.
+   *
+   * The ratio is fitPageWidth()'s to work out, because only it knows how wide the paper
+   * turned out to be. The fallback of 1 holds until it has.
+   *
+   * flex: none because docx-preview leaves these shrinkable. Their min-height holds them
+   * up today, so that half is guarding the invariant rather than fixing a bug.
+   */
+  .docx-wrapper > section.docx {
+    box-shadow: 0 1px 6px rgba(0,0,0,0.25) !important;
+    margin-bottom: 16px !important;
+    flex: none;
+    zoom: calc(var(--vw-page-zoom, 1) * var(--vw-whole, 1));
+  }
+
+  /* A page off the screen is laid out as it comes near (vwFarPages) */
+  @media screen {
+    .docx-wrapper > section.docx.vw-far { content-visibility: auto; }
+  }
+
+  /* The surround only. section.docx is the page itself, and a page is paper: it stays
+     white here for the same reason a PDF page does. */
+  @media (prefers-color-scheme: dark) {
+    .docx-wrapper > section.docx { box-shadow: 0 1px 8px rgba(0,0,0,0.6) !important; }
+  }
+
+  /*
+   * Lines as Word sets them (docx-lines.js): a line's height from Word's rule for it and the
+   * line of the font it is in, and a blank line as tall as a line. The first rule keeps a
+   * paragraph inside another, as in a text box, from taking its spacing.
+   */
+  :where(.docx-wrapper section.docx p) { --vw-m: 1; --vw-lh: initial; --vw-squeeze: 0; }
+  /* Since Word 2013 a justified line's spaces give up to a quarter of their width for one more word. Set
+     narrower, they let it in, and justifying the line widens them again. */
+  .docx-wrapper.vw-word-15 section.docx p { word-spacing: calc(-0.048em * var(--vw-squeeze, 0)); }
+  .docx-wrapper section.docx p, .docx-wrapper section.docx span {
+    line-height: var(--vw-lh, calc(var(--vw-m, 1) * var(--vw-f, 1.2)));
+  }
+  .docx-wrapper section.docx p {
+    min-height: var(--vw-lh, calc(var(--vw-m, 1) * var(--vw-f, 1.2) * 1em));
+  }
+
+  /* Word tucks no letters together and joins none unless the file asks (w:kern, w14:ligatures), where a
+     browser does both, and fitted a word more on some lines */
+  .docx-wrapper section.docx { font-kerning: none; font-variant-ligatures: none; }
+
+  /* A footer's last line stands at its distance from the paper's foot, whatever room is above it. Before
+     Chrome 123 it stays at the top of that room. */
+  .docx-wrapper > section.docx > footer { align-content: end; }
+
+  /* Columns (docx-columns.js), and the sections of a page one below the other: docx-preview shared the
+     room left on the page out between them */
+  .docx-wrapper > section.docx > article:not(:last-of-type) { margin-bottom: 0; }
+  .docx-wrapper .vw-cols { display: flex; align-items: stretch; }
+  .docx-wrapper .vw-col { flex: none; box-sizing: content-box; }
+  .docx-wrapper > section.docx > article:last-of-type .vw-col > :last-child { margin-bottom: var(--vw-hang, 0) !important; }
+  .docx-wrapper section.docx > article:last-of-type > p.vw-cut:last-child, .docx-wrapper section.docx > article:last-of-type > p.vw-goes-on:last-child { margin-bottom: 0 !important; }
+  /* What a wide line spacing adds below a page's last line runs off it (vwFitsLine) */
+  .docx-wrapper > section.docx > article:last-of-type > p:last-child, .docx-wrapper > section.docx > article > p.vw-page-end,
+  .docx-wrapper > section.docx > article:last-of-type .vw-col > p:last-child {
+    --vw-hang: calc(-1em * max(0, var(--vw-m, 1) - 1) * var(--vw-f, 1.2) * var(--vw-m-room, 1));
+  }
+  .docx-wrapper p.vw-sect-end { display: none; }
+  .docx-wrapper section.docx p.vw-frame { height: 0; min-height: 0; margin-top: 0 !important; margin-bottom: 0 !important; white-space: nowrap; }
+
+  .docx-wrapper p.vw-top { margin-top: 0 !important; }
+  .docx-wrapper section.docx p.vw-drop span { vertical-align: baseline !important; }
+
+  /* The gap a drawing leaves in a line with words on both sides of it (vwAround in docx-draw.js) */
+  .docx-wrapper span.vw-hole { display: inline-block; height: 0; line-height: 0; vertical-align: top; }
+
+  /* A line of pictures alone (vwPictureLines in docx-borders.js) */
+  .docx-wrapper section.docx p.vw-pictured { line-height: 0; min-height: 0; padding-bottom: calc(max(0, var(--vw-m, 1) - 1) * var(--vw-f, 1.2) * 1em); }
+  .docx-wrapper section.docx p.vw-pictured span { line-height: 0; }
+  .docx-wrapper section.docx p.vw-pictured .vw-draw, .docx-wrapper section.docx p.vw-pictured img { vertical-align: bottom; }
+
+  /* Drawings (docx-draw.js). A page is a stack of its own, so what lies behind its text still lies on its paper */
+  .docx-wrapper > section.docx { isolation: isolate; }
+  /* so that a footer's drawings lie behind the text as a header's do, and not over it */
+  .docx-wrapper > section.docx > footer { z-index: auto; }
+  .docx-wrapper .vw-draw { white-space: normal; line-height: normal; pointer-events: none; }
+  .docx-wrapper .vw-draw a { pointer-events: auto; }
+
+  /* Equations (docx-math.js) */
+  .docx-wrapper vw-eq { white-space: normal; text-indent: 0; letter-spacing: 0; font-weight: 400; font-style: normal; }
+  .docx-wrapper vw-eq .katex { font-size: 1.08em; }
+  .docx-wrapper section.docx vw-eq .katex svg { fill: currentcolor !important; stroke: currentcolor !important; }
+  .docx-wrapper vw-eq.vw-eq-own { display: block; }
+  .docx-wrapper .vw-eq-own .vw-eq-line { display: block; }
+  .docx-wrapper .vw-eq-own .vw-eq-numbered { display: flex; justify-content: center; align-items: center; position: relative; }
+  .docx-wrapper .vw-eq-tag { position: absolute; right: 0; }
+
+  /* A note's number takes the size of the sup it is in, not the paragraph's */
+  .docx-wrapper [data-vw-note], .docx-wrapper [data-vw-note-mark] { font-size: inherit !important; min-height: 0 !important; line-height: inherit !important; }
+
+  /* Footnotes and endnotes (docx-notes.js): Word's line above them is two inches long */
+  .docx-wrapper section.docx > ol[data-vw-notes] { list-style: none; margin: 0; padding: 0; }
+  .docx-wrapper section.docx > ol[data-vw-notes]::before,
+  .docx-wrapper .vw-note-rule {
+    content: "";
+    display: inline-block;
+    width: 144pt;
+    height: 1.22em;
+    background: linear-gradient(currentcolor, currentcolor) 0 60% / 100% 0.75pt no-repeat;
+    vertical-align: top;
+  }
+  .docx-wrapper section.docx > ol[data-vw-notes]::before { display: block; column-span: all; }
+
+  .docx-wrapper p.vw-rule-on .vw-note-rule { width: 100%; }
+
+  /* A form's box to tick, as large as its text unless it says otherwise (vwFormBox in docx-word.js) */
+  .docx-wrapper .vw-check { display: inline-block; vertical-align: -0.18em; line-height: 0; }
+  .docx-wrapper .vw-check svg { display: block; width: 1.1em; height: 1.1em; }
+
+  /* Tables (docx-tables.js): a cell's width holds its margins */
+  .docx-wrapper section.docx td { box-sizing: border-box; }
+  .docx-wrapper section.docx p.vw-shut { height: 0; min-height: 0; margin: 0 !important; overflow: hidden; }
+  /* What rounding a cell's lines to whole dots added to its row, or took from it (vwFitLines) */
+  .docx-wrapper td.vw-lined::after {
+    content: "";
+    display: block;
+    margin-top: calc(-1 * max(0px, var(--vw-thin, 0px)));
+    height: max(0px, calc(-1 * var(--vw-thin, 0px)));
+  }
+  /* The two colours of text that has none of its own, by what it is on */
+  .docx-wrapper { --vw-on-light: #000; --vw-on-dark: #fff; }
+
+  /* A table that runs from the right: its cells do, their text only where it says so itself */
+  .docx-wrapper table.vw-rtl { direction: rtl; }
+  .docx-wrapper table.vw-rtl > tr > td, .docx-wrapper table.vw-rtl > tbody > tr > td { direction: ltr; }
+
+  /* A list's number, as wide as the gap to its text asks (vwSetMarks in docx-word.js) */
+  .docx-wrapper p.vw-mark::before {
+    display: inline-block;
+    box-sizing: border-box;
+    min-width: var(--vw-mark, 0);
+    margin-inline-start: var(--vw-mark-out, 0);
+    text-indent: 0;
+    text-align: start;
+    white-space: pre;
+  }
+
+  /* Of a number larger than its words, Word makes room only for what stands above the line. Reckoned
+     here, since a browser rounds a font's height to whole dots and a long list drifted by it */
+  :where(.docx-wrapper section.docx) p.vw-mark:not(.vw-cont) {
+    padding-top: max(0px, calc((var(--vw-m-font-size, 1em) - 1em) * 0.8 * var(--vw-f, 1.2) * var(--vw-m, 1) * var(--vw-m-room, 1)));
+  }
+  :where(.docx-wrapper p.vw-mark)::before {
+    line-height: 0;
+    min-height: 0 !important;
+    font-size: var(--vw-m-font-size, inherit);
+    color: var(--vw-m-color, inherit);
+    font-weight: var(--vw-m-font-weight, inherit);
+    font-style: var(--vw-m-font-style, inherit);
+  }
+
+  /* Raised and lowered text as Word sets it, which leaves its line as tall as the others */
+  .docx-wrapper section.docx sup, .docx-wrapper section.docx sub {
+    font-size: 0.65em;
+    line-height: 0;
+    vertical-align: baseline;
+    position: relative;
+  }
+  .docx-wrapper section.docx sup { top: -0.5em; }
+  .docx-wrapper section.docx sub { top: 0.2em; }
+
+  /* The rest of a paragraph a page cut in two (docx-pages.js): its number and first-line
+     indent stay with the first half, as Word draws it */
+  .docx-wrapper section.docx span.vw-tabbed { line-height: 0; }
+  .docx-wrapper p.vw-bare { border: none !important; }
+  .docx-wrapper p.vw-cont::before { content: none !important; counter-increment: none !important; }
+  .docx-wrapper p.vw-cont {
+    list-style-type: none !important;
+    counter-set: none !important;
+    text-indent: 0 !important;
+    margin-top: 0 !important;
+  }
+
+  /* Word lets a page's last space after fall below its margin, so it is not drawn: it held a
+     full page past its paper, and print gave that page's last line a sheet of its own */
+  .docx-wrapper > section.docx:not(.vw-noted) > article:last-of-type > :last-child { margin-bottom: var(--vw-hang, 0) !important; }
+
+  /* Blank lines at the foot of a page that runs past its paper take no room, and the block
+     above them is the page's last (vwHideTails in docx-pages.js) */
+  .docx-wrapper p.vw-tail { min-height: 0 !important; height: 0; margin: 0 !important; overflow: hidden; }
+  .docx-wrapper > section.docx:not(.vw-noted) > article > .vw-page-end { margin-bottom: var(--vw-hang, 0) !important; }
+
+  /*
+   * Night mode (night.js, and night.css for what the prose page shares). The ground is black,
+   * as a PDF's is, and a line marks the top of each page and the foot of the last, or black
+   * pages would run together. Screen only, so a printout keeps the document's colours.
+   */
+  @media screen {
+    html.vw-night body,
+    html.vw-night #container .docx-wrapper { background: #000 !important; }
+    html.vw-night .docx-wrapper { --vw-on-light: #fff; --vw-on-dark: #000; }
+    html.vw-night .docx-wrapper > section.docx {
+      --vw-edge: calc(1px * var(--vw-zoom) / var(--vw-page-zoom, 1));
+      box-shadow: 0 calc(-1 * var(--vw-edge)) 0 #474747 !important;
+    }
+    html.vw-night .docx-wrapper > section.docx:last-child {
+      box-shadow: 0 calc(-1 * var(--vw-edge)) 0 #474747, 0 var(--vw-edge) 0 #474747 !important;
+    }
+  }
+
+  /* Print: each page starts a sheet of its own, at its real size, without the ground,
+     gaps and shadow around it. Its padding is the document's margins, so the sheet adds
+     none. vwPrintSizes in app.js gives each sheet its size. */
+  @media print {
+    @page { margin: 0; }
+    .docx-wrapper {
+      display: block !important;
+      background: none !important;
+      padding: 0 !important;
+      min-height: 0;
+    }
+    .docx-wrapper > section.docx {
+      zoom: 1;
+      margin: 0 auto !important;
+      box-shadow: none !important;
+      /* Or a table's shading and highlighted words print blank */
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      /* The document's margins on every sheet a long page runs on to, not just its first */
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+    .docx-wrapper > section.docx + section.docx { break-before: page; }
+    /* The part of the bottom margin a footer, or a page a little too long, reaches into is the
+       page's, see vwPrintFooters */
+    .docx-wrapper > section.docx.vw-print-footer,
+    .docx-wrapper > section.docx.vw-print-fit { padding-bottom: var(--vw-print-pad) !important; }
+    .docx-wrapper > section.docx.vw-print-footer > footer { margin-bottom: 0 !important; }
+  }
+</style>
+<script src="lib/jszip3.min.js"></script>
+<script src="lib/docx-engine.min.js"></script>
+</head>
+<body>
+<div id="vw-status" class="vw-status vw-wait">Rendering document…</div>
+<div id="container" data-vw-find></div>
+<script src="app.js"></script>
+<script src="find.js"></script>
+<script src="view.js"></script>
+<script src="marks.js"></script>
+<script src="docx-pages.js"></script>
+<script src="docx-columns.js"></script>
+<script src="docx-borders.js"></script>
+<script src="docx-lines.js"></script>
+<script src="docx-word.js"></script>
+<script src="docx-tables.js"></script>
+<script src="docx-math.js"></script>
+<script src="docx-notes.js"></script>
+<script src="drawml.js"></script>
+<script src="drawml-shapes.js"></script>
+<script src="drawml-chart.js"></script>
+<script src="drawml-text.js"></script>
+<script src="drawml-wordart.js"></script>
+<script src="drawml-smart.js"></script>
+<script src="docx-draw.js"></script>
+<script src="night.js"></script>
+<script src="metafile.js"></script>
+<script src="symbol-fonts.js"></script>
+<script src="docx-peek.js"></script>
+<script src="docx.js"></script>
+</body>
+</html>

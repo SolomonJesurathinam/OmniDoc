@@ -1,0 +1,19 @@
+.gradle/
+.idea/
+.kotlin/
+local.properties
+**/build/
+node_modules/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Never in a public repository
+*.jks
+*.keystore
+*.asc
+*.gpg
+*.pem
+*.p12
+.env
+secrets.properties

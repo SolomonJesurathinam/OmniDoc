@@ -1,0 +1,10 @@
+name: Idea
+description: Something OmniDoc could do
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: What your app needs, rather than how it might be built.
+    validations: { required: true }

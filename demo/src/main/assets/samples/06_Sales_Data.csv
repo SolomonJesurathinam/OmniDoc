@@ -1,0 +1,6 @@
+OrderID,Date,Product,Region,Amount,Currency
+ORD-1001,2026-12-01,Blue notebook,India,299,INR
+ORD-1002,2026-12-02,Desk lamp,USA,4.99,USD
+ORD-1003,2026-12-04,Blue notebook,Germany,3.99,EUR
+ORD-1004,2026-12-09,Pencil set,India,199,INR
+ORD-1005,2026-12-15,Blue notebook,UK,3.49,GBP

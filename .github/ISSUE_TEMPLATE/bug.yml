@@ -1,0 +1,30 @@
+name: Something is wrong
+description: A document looks wrong, does not open, or the viewer misbehaves
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot beside the same page in Word, Excel or PowerPoint helps most.
+    validations: { required: true }
+  - type: textarea
+    id: file
+    attributes:
+      label: The document
+      description: Attach the smallest file that shows it. **Everything here is public, so never attach a private document.** If you cannot share it, say what kind of file it is and what made it.
+    validations: { required: true }
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options: [Android views, Compose, Text extraction, Previews, Not sure]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: OmniDoc version, placeholder: 1.0.0 }
+    validations: { required: true }
+  - type: input
+    id: phone
+    attributes: { label: Phone, Android version and Android System WebView version }
+    validations: { required: true }

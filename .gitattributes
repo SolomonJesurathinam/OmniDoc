@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.min.js -diff linguist-generated
+docx-engine/upstream/** linguist-vendored
+*.jar binary
+*.doc binary
+*.xls binary
+*.ppt binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+*.odt binary

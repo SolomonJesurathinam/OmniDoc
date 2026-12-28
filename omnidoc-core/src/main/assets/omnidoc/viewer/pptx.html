@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- The policy in ViewerPolicy.kt, which says why each part is there. ViewerPolicyTest
+     keeps this copy word for word the same as that one, in every page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Presentation</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="view.css">
+<style>
+  /* PowerPoint's orange, where Word has blue: see app.css */
+  :root { --vw-accent: #BF3F16; }
+  /* No viewport meta on this page, so the WebView lays out at its 980 CSS px default
+     and zooms that down to fit the screen. That shrinks the status card along with
+     everything else; app.css multiplies it back up by this. See the token there. */
+  :root { --vw-zoom: 2.75; }
+
+  /* Turns off Chromium's own double tap zoom, which fits the block under the finger to the
+     screen and so took most of a slide in by a fifth. DoubleTapZoom.kt zooms a double tap
+     instead, and would zoom twice without this line. A pinch is as it was. */
+  html { touch-action: manipulation; }
+
+  /* Warm, and lightness-matched to the Blue Grey 900 it replaces: L* 20.1 against
+     20.0, so a slide stands off its ground exactly as far as it did. */
+  body { background: #343029; }
+
+  /*
+   * Centres a deck shorter than the screen, as pdf.html does a page, but against --vw-fit
+   * rather than 100vh. A widescreen deck is wider than the 980 CSS px layout, so the WebView
+   * zooms out and 100vh stops matching what the reader sees (1886 against 2467 px on the
+   * phone). vwFitHeight() in app.js publishes window.innerHeight as --vw-fit, which follows
+   * that zoom but not a pinch. min-height leaves a taller deck as it was.
+   */
+  #result {
+    box-sizing: border-box;
+    /* Less the room kept for the title bar above, as pdf.html does */
+    min-height: calc(var(--vw-fit, 100vh) - var(--vw-top, 0px) - var(--vw-foot-room, 0px));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+  }
+
+  /* A slide with no background of its own is on white. It is a stack of its own, and nothing shows past its edge */
+  .slide {
+    position: relative;
+    flex: none;
+    overflow: hidden;
+    isolation: isolate;
+    margin: 14px auto;
+    background: #fff;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+    font-size: 0;
+    line-height: 0;
+    zoom: var(--vw-whole, 1);
+  }
+
+  /* A slide off the screen is laid out as it comes near */
+  @media screen { .slide.vw-far { content-visibility: auto; } }
+
+  /* A link on a whole shape */
+  .vw-over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+
+  /* Sound and film: a button over the picture that stands for it, and the player in its place */
+  .vw-play {
+    position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px; padding: 0;
+    border: 0; border-radius: 50%; background: rgba(0,0,0,0.6);
+  }
+  .vw-play::before {
+    content: ""; position: absolute; left: 28px; top: 20px;
+    border: solid transparent; border-width: 16px 0 16px 24px; border-left-color: #fff;
+  }
+  .vw-play:disabled { opacity: 0.35; }
+  .vw-player { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: #000; }
+
+  /* Equations (docx-math.js) */
+  .slide .vw-math { line-height: normal; }
+  .slide vw-eq { white-space: normal; text-indent: 0; letter-spacing: 0; }
+  .slide vw-eq .katex { font-size: 1.08em; }
+  .slide vw-eq .katex svg { fill: currentcolor; stroke: currentcolor; }
+  .slide vw-eq.vw-eq-own, .slide .vw-eq-own .vw-eq-line { display: block; }
+
+  /*
+   * The box where a chart, picture or shape that cannot be drawn would be (vwMarkMissing), in the
+   * colours of the same box in a .doc. Filled, so that it reads on a slide of any colour.
+   */
+  .vw-missing {
+    position: absolute;
+    left: 0;
+    top: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    padding: 0.4em 0.6em;
+    border: 2px solid #b8b3a7;
+    background: #f7f5f0;
+    color: #5c574c;
+    font-family: Roboto, sans-serif;
+    font-weight: normal;
+    font-style: normal;
+    line-height: 1.3;
+    text-align: left;
+    white-space: normal;
+  }
+
+  /* Print: a slide to a sheet, edge to edge, without the ground, the gaps or the shadows the
+     screen gives them. The sheet is the slide's own size, set by vwPrintSizes in pptx.js. */
+  @media print {
+    @page { margin: 0; }
+    body { background: none; }
+    #result { display: block; min-height: 0; }
+    .slide { margin: 0; box-shadow: none; break-inside: avoid; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .slide:last-child { break-after: auto; }
+    .vw-play { display: none; }
+  }
+</style>
+<script src="lib/jszip3.min.js"></script>
+</head>
+<body>
+<div id="vw-status" class="vw-status vw-wait">Rendering slides…</div>
+<div id="result" data-vw-find></div>
+<script src="app.js"></script>
+<script src="find.js"></script>
+<script src="view.js"></script>
+<script src="marks.js"></script>
+<script src="symbol-fonts.js"></script>
+<script src="metafile.js"></script>
+<!-- The fonts of Office and Word's equations, which slides have as well -->
+<script src="docx-lines.js"></script>
+<script src="docx-math.js"></script>
+<script src="drawml.js"></script>
+<script src="drawml-shapes.js"></script>
+<script src="drawml-chart.js"></script>
+<script src="drawml-text.js"></script>
+<script src="drawml-wordart.js"></script>
+<script src="drawml-smart.js"></script>
+<script src="pptx-read.js"></script>
+<script src="pptx-tables.js"></script>
+<script src="pptx-draw.js"></script>
+<script src="pptx.js"></script>
+</body>
+</html>

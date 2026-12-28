@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Turning the phone does not start it again, so a slide show keeps its slide -->
+        <activity
+            android:name="com.solomonj.omnidoc.view.OmniDocViewerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:theme="@style/omnidoc_viewer" />
+    </application>
+</manifest>

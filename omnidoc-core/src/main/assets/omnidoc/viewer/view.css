@@ -1,0 +1,136 @@
+/* The ways view.js sets pages out. On paper a document is always page after page. */
+@media screen {
+  html.vw-held, html.vw-held body { height: 100%; overflow: hidden; }
+  html.vw-held body { padding: 0; }
+
+  html.vw-held .vw-pages {
+    position: fixed !important;
+    left: 0;
+    right: 0;
+    top: calc(var(--vw-top, 0px) - var(--vw-bar-gone, 0px));
+    bottom: calc(var(--vw-foot, 0px) + var(--vw-strip, 0px));
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  html.vw-held .vw-pages::-webkit-scrollbar { display: none; }
+  html.vw-held.vw-down .vw-pages { flex-direction: column !important; }
+  html.vw-held.vw-single .vw-pages { scroll-snap-type: x mandatory; }
+  html.vw-held.vw-single.vw-down .vw-pages { scroll-snap-type: y mandatory; }
+
+  html.vw-held .vw-pages > .vw-page {
+    flex: none;
+    margin: var(--vw-my) var(--vw-mx) !important;
+    transform: scale(var(--vw-scale));
+    scroll-snap-align: var(--vw-snap, center);
+    scroll-snap-stop: always;
+  }
+
+  html.vw-show body, html.vw-show .vw-pages { background: #000 !important; }
+  html.vw-show .vw-pages > .vw-page { box-shadow: none !important; }
+
+  /* Small slides at the foot */
+  #vw-strip {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--vw-foot, 0px);
+    height: var(--vw-strip);
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--vw-strip) / 12);
+    padding: 0 calc(var(--vw-strip) / 9);
+    overflow: auto hidden;
+    scrollbar-width: none;
+    background: #272420;
+  }
+  #vw-strip[hidden] { display: none; }
+  #vw-strip::-webkit-scrollbar { display: none; }
+  #vw-strip button {
+    position: relative;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #fff;
+    text-align: left;
+  }
+  #vw-strip button.vw-on { box-shadow: 0 0 0 calc(var(--vw-strip) / 28) #ff8a5c; }
+  #vw-strip .slide {
+    position: absolute;
+    left: 0;
+    top: 0;
+    margin: 0;
+    box-shadow: none;
+    transform: scale(var(--vw-small));
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+
+  /*
+   * A Word document read as words alone. Its pages and columns stop being boxes, so their
+   * paragraphs follow one another, and one a page cut in two is a single paragraph again.
+   */
+  html.vw-reading .docx-wrapper {
+    display: block !important;
+    zoom: var(--vw-read, 1);
+    padding: 1em 1em 4em !important;
+    background: #fff !important;
+    min-height: 0;
+    overflow-wrap: break-word;
+    overflow-x: clip;
+  }
+  /* In a long one each page stays a box, so that those far off need no layout */
+  html.vw-reading.vw-long section.docx > article { display: block !important; content-visibility: auto; contain-intrinsic-size: auto 1400px; margin: 0 !important; min-height: 0 !important; }
+  html.vw-reading body { background: #fff; }
+  html.vw-night.vw-reading body, html.vw-night.vw-reading .docx-wrapper { background: #000 !important; }
+  html.vw-reading .docx-wrapper > section.docx,
+  html.vw-reading section.docx > article,
+  html.vw-reading section.docx .vw-cols,
+  html.vw-reading section.docx .vw-col { display: contents !important; zoom: 1; }
+  html.vw-reading section.docx > :not(article) { display: none !important; }
+  html.vw-reading section.docx > article > p.vw-cut,
+  html.vw-reading section.docx > article > p.vw-goes-on,
+  html.vw-reading section.docx > article > p.vw-cont { display: inline; }
+  html.vw-reading section.docx p.vw-cont:not(.vw-cut):not(.vw-goes-on)::after { content: ""; display: block; height: 0.8em; }
+  html.vw-reading section.docx p.vw-ragged { text-align: start !important; }
+  html.vw-reading section.docx p { max-width: 100%; }
+  html.vw-reading section.docx img { max-width: 100% !important; height: auto !important; }
+  html.vw-reading section.docx table { display: block; width: auto !important; max-width: 100%; margin-left: 0 !important; overflow-x: auto; float: none !important; }
+  html.vw-reading section.docx table :is(col, td, th) { width: auto !important; min-width: 0 !important; }
+  html.vw-reading section.docx .docx-tab-stop { width: auto !important; min-width: 0 !important; word-spacing: 0 !important; letter-spacing: 0 !important; text-decoration: none !important; }
+  html.vw-reading section.docx .vw-hole { display: none; }
+  html.vw-reading section.docx article .vw-draw {
+    position: relative !important;
+    left: auto !important;
+    top: auto !important;
+    float: none !important;
+    margin: 0 !important;
+    zoom: var(--vw-shrink, 1);
+  }
+  html.vw-reading section.docx article .vw-draw .vw-draw { zoom: 1; }
+  html.vw-reading section.docx article .vw-wide { zoom: var(--vw-shrink, 1); }
+}
+
+/* The first pages of a long document, over the place where all of it is being drawn: see docx-peek.js */
+#vw-peek { position: absolute; left: 0; top: var(--vw-top, 0px); width: 100%; z-index: 5; }
+html { overflow-anchor: none; }
+
+/* The reader's highlights, in colours that show by day and by night, and what is being read aloud: see marks.js */
+::highlight(vw-mark-0) { background-color: rgba(255, 208, 0, 0.45); }
+::highlight(vw-mark-1) { background-color: rgba(52, 199, 89, 0.4); }
+::highlight(vw-mark-2) { background-color: rgba(64, 156, 255, 0.4); }
+::highlight(vw-mark-3) { background-color: rgba(255, 90, 130, 0.4); }
+::highlight(vw-mark-note) { text-decoration: underline 0.12em #e0662b; }
+::highlight(vw-read) { background-color: rgba(120, 110, 255, 0.35); }
+
+/* While a picture is taken of a page it stays where it is put */
+html.vw-still .vw-pages { scroll-snap-type: none !important; }
