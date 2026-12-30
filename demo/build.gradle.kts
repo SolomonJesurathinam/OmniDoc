@@ -14,6 +14,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -34,6 +35,9 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // The old Office files the core's own tests read
+    sourceSets["androidTest"].assets.srcDir("../omnidoc-core/src/test/resources/old")
 }
 
 dependencies {
@@ -48,4 +52,9 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+
+    // For the tests on a phone, in src/androidTest: none of it is in the library
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }

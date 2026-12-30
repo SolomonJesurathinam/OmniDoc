@@ -451,6 +451,28 @@ def make_pdf():
         f.write(out)
 
 
+# 10. Plain text, with columns made of spaces and other scripts
+def make_txt():
+    text = """OmniDoc plain text
+
+Garden notes
+============
+
+Plant        Packets   Row
+Tomato            12     A
+Runner bean        8     B
+Marigold          30     C
+
+A long line runs on to the next one by itself, as it does in any program that shows text, so that no word of it is lost past the edge of the paper.
+
+\tA tab sets this line in.
+Tamil: தமிழ் எழுத்துகள்   Hindi: हिन्दी   Arabic: العربية   Chinese: 中文
+<b>Signs</b> & "quotes" are shown as they are.
+"""
+    with open(os.path.join(OUT_DIR, "10_Plain_Text.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
 if __name__ == "__main__":
     make_docx("01_Report.docx")
     make_xlsx()
@@ -461,4 +483,5 @@ if __name__ == "__main__":
     make_rtf()
     make_odt()
     make_pdf()
+    make_txt()
     print(f"Generated {len(os.listdir(OUT_DIR))} test files in {OUT_DIR}")
