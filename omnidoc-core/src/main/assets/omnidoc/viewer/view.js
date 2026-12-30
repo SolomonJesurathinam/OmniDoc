@@ -58,8 +58,70 @@ var vwView = (function () {
   function start(given) {
     set = given;
     lay(1);
+    if (window.visualViewport) {
+      visualViewport.addEventListener("resize", soonRoam);
+      visualViewport.addEventListener("scroll", soonRoam, { passive: true });
+      ["touchstart", "touchend", "touchcancel"].forEach(function (name) {
+        document.addEventListener(name, function (e) { fingers = e.touches.length; soonRoam(); }, { passive: true });
+      });
+    }
     if (window.ResizeObserver) new ResizeObserver(function () { if (held) lay(); }).observe(set.wrap);
     addEventListener("resize", function () { if (reading) lay(); });
+  }
+
+  /* Whether less than all of the width is on screen, how many fingers are on it, and the room roam() made: before the pages, by "l" and "t", and after them */
+  var zoomed = false, fingers = 0, roaming = 0, none = { l: 0, t: 0, r: 0, b: 0 }, more = none;
+  /* Across the way the pages go: the empty room on each side of a page and the page's own size, from place(); and what roam() put before each */
+  var sides = [], shifts = [], relaid = false;
+
+  /*
+   * Zoomed in, the screen is a part of the box. The box scrolls and the zoom moves, but a finger moves only one
+   * of the two at a time. So the box is given room round the pages, as much as brings each edge of them to that
+   * part, and does all of the moving. What is on screen is left where it is. Across the way the pages go a page
+   * has no more than that, or a slide, which is far lower than the screen, could be moved out of sight.
+   */
+  function roam() {
+    var vv = window.visualViewport;
+    if (!set || !vv || fingers) return;
+    var on = vv.width < root.clientWidth - 1, wrap = set.wrap, was = more, now = none, last = set.items.length - 1;
+    if (on && held) {
+      var box = inside(), part = vv.width / root.clientWidth;
+      now = {
+        l: vv.offsetLeft - box.left, t: vv.offsetTop + vwTopPx * part - box.top,
+        r: box.right - vv.offsetLeft - vv.width, b: box.bottom - vv.offsetTop - vv.height + vwFootPx * part
+      };
+      for (var k in now) now[k] = Math.max(0, Math.round(now[k]));
+    }
+    if (!relaid && on === zoomed && was.l === now.l && was.t === now.t && was.r === now.r && was.b === now.b) return;
+    var sideways = across(), before = sideways ? "t" : "l", after = sideways ? "b" : "r", seen = now === none ? 0 : (sideways ? box.h : box.w) - now[before] - now[after];
+    var put = now === none ? [] : sides.map(function (s) { return now[before] - s.gap + Math.max(Math.min(s.gap, EDGE), (seen - s.size) / 2); });
+    var by = (put[current - 1] || 0) - (shifts[current - 1] || 0);
+    var left = wrap.scrollLeft + (sideways ? now.l - was.l : by), top = wrap.scrollTop + (sideways ? by : now.t - was.t);
+    zoomed = on;
+    more = now;
+    shifts = put;
+    relaid = false;
+    root.classList.toggle("vw-zoomed", on);
+    // Across the way the pages go each has it, and along it the first and the last
+    set.items.forEach(function (item, i) {
+      ["l", "t", "r", "b"].forEach(function (k) {
+        var along = k !== before && k !== after, room = along ? i === (k === "l" || k === "t" ? 0 : last) && now[k] : now !== none && put[i] - now[before] + now[k];
+        if (room) item.style.setProperty("--vw-" + k, room / (set.zoom || 1) + "px"); else item.style.removeProperty("--vw-" + k);
+      });
+    });
+    if (held) { wrap.scrollLeft = left; wrap.scrollTop = top; }
+  }
+
+  function soonRoam() {
+    clearTimeout(roaming);
+    if (!fingers) roaming = setTimeout(roam, 60);
+  }
+
+  /* The part of the box between the bars, where a page is put: { left, right, top, bottom, w, h } on the screen as it is laid out */
+  function inside() {
+    var box = set.wrap.getBoundingClientRect(), style = getComputedStyle(set.wrap);
+    var top = box.top + parseFloat(style.paddingTop), bottom = box.bottom - parseFloat(style.paddingBottom);
+    return { left: box.left, right: box.right, top: top, bottom: bottom, w: set.wrap.clientWidth, h: Math.round(bottom - top) };
   }
 
   function lay(at) {
@@ -76,6 +138,7 @@ var vwView = (function () {
     if (held) place(single);
     else if (!read) fitDown();
     if (n > 1 || was !== held) go(n);
+    soonRoam();
     showStrip();
     soon();
   }
@@ -89,7 +152,7 @@ var vwView = (function () {
   }
 
   function place(single) {
-    var W = set.wrap.clientWidth, H = set.wrap.clientHeight, across = on.across || on.show, whole = on.whole || on.show;
+    var box = inside(), W = box.w, H = box.h, across = on.across || on.show, whole = on.whole || on.show;
     if (!W || !H) return;
     laidW = W;
     laidH = H;
@@ -97,6 +160,8 @@ var vwView = (function () {
     function fit(s) { return Math.min((W - 2 * edge) / s.w, whole ? (H - 2 * edge) / s.h : Infinity); }
     if (!single) set.sizes.forEach(function (s) { all = Math.min(all, fit(s)); });
     starts = [];
+    sides = [];
+    relaid = true;
     set.sizes.forEach(function (s, i) {
       var scale = single ? fit(s) : all, w = s.w * scale, h = s.h * scale;
       var long = (across ? w : h) + 2 * edge, room = single ? Math.max(main, long) : long, side = Math.max(cross, (across ? h : w) + 2 * edge);
@@ -105,6 +170,7 @@ var vwView = (function () {
       style.setProperty("--vw-mx", ((across ? room : side) - s.w) / 2 / zoom + "px");
       style.setProperty("--vw-my", ((across ? side : room) - s.h) / 2 / zoom + "px");
       style.setProperty("--vw-snap", long > main + 1 ? "start" : "center");
+      sides.push({ gap: (side - (across ? h : w)) / 2, size: across ? h : w });
       starts.push(at);
       at += room;
     });
@@ -114,10 +180,10 @@ var vwView = (function () {
   /* Some of [sizes] are not what they were taken for. The reader stays where they are. */
   function resized() {
     if (!set || !held || !starts.length) return;
-    var way = across() ? "scrollLeft" : "scrollTop", n = current, off = set.wrap[way] - starts[n - 1];
+    var way = across() ? "scrollLeft" : "scrollTop", n = current, off = run().from - starts[n - 1];
     place(on.single || on.show);
-    set.wrap[way] = starts[n - 1] + off;
-    if (asked) asked = { n: n, top: set.wrap[way] };
+    set.wrap[way] = starts[n - 1] + off + front();
+    if (asked) asked = { n: n, top: run().from };
     showStrip();
   }
 
@@ -148,16 +214,16 @@ var vwView = (function () {
 
   function pageNow() {
     if (!set || !set.items.length) return 1;
-    var wrap = set.wrap, vv = window.visualViewport;
-    if (held && starts.length) {
+    var vv = window.visualViewport, box = held && starts.length ? inside() : null;
+    if (box) {
       // The box has another size, and its pages still have the places of the one before
-      if (wrap.clientWidth !== laidW || wrap.clientHeight !== laidH) return Math.min(current, set.items.length);
+      if (box.w !== laidW || box.h !== laidH) return Math.min(current, set.items.length);
       var is = run();
       // Several small slides are on screen together, of which the one gone to is not always in the middle
       if (asked && Math.abs(asked.top - is.from) <= 1) return asked.n;
-      if (is.from <= 1) return 1;
-      if (is.from + is.room >= is.all - 1) return set.items.length;
-      return lastBy(set.items.length, function (i) { return starts[i]; }, is.from + is.room / 2) + 1;
+      if (!zoomed && is.from <= 1) return 1;
+      if (!zoomed && is.from + is.room >= is.all - 1) return set.items.length;
+      return lastBy(set.items.length, function (i) { return starts[i]; }, is.from + middle(is.room)) + 1;
     }
     var from = vv ? vv.pageTop : window.pageYOffset, tall = vv ? vv.height : window.innerHeight;
     if (asked && Math.abs(asked.top - from) <= 1) return asked.n;
@@ -169,6 +235,12 @@ var vwView = (function () {
     }, from + tall / 2) + 1;
   }
 
+  /* How far into the box, which is [room] long, the middle of what is on screen is */
+  function middle(room) {
+    var vv = window.visualViewport, box = zoomed && inside();
+    return !zoomed ? room / 2 : across() ? vv.offsetLeft + vv.width / 2 - box.left : vv.offsetTop + vv.height / 2 - box.top;
+  }
+
   function go(n, smooth, shaped) {
     if (!set || !(n >= 1 && n <= set.items.length)) return;
     var shape = set.shape && !smooth && !shaped && set.shape(n);
@@ -176,10 +248,10 @@ var vwView = (function () {
     if (shape) shape.then(function () { if (page() === n) go(n, false, true); });
     if (held) {
       var to = { behavior: smooth ? "smooth" : "auto", left: 0, top: 0 };
-      to[across() ? "left" : "top"] = starts[n - 1];
+      to[across() ? "left" : "top"] = starts[n - 1] + front();
       set.wrap.scrollTo(to);
       var is = run();
-      asked = { n: n, top: Math.min(starts[n - 1], Math.max(0, is.all - is.room)) };
+      asked = { n: n, top: Math.min(starts[n - 1], Math.max(0, is.all - is.room + more.r * across() + more.b * !across())) };
       if (!smooth) current = n;
     } else {
       // The first page is at the very top, with the edge over it
@@ -190,10 +262,24 @@ var vwView = (function () {
     soon();
   }
 
+  /* Moves the box until [rect], a place on a page, is on the part of it that is on screen, which scrollIntoView() does not look at */
+  function onto(rect) {
+    if (!held || !zoomed) return;
+    var vv = window.visualViewport, part = vv.width / root.clientWidth, side = vv.width / 12;
+    var left = vv.offsetLeft + side, right = vv.offsetLeft + vv.width - side, top = vv.offsetTop + vwTopPx * part, foot = vv.offsetTop + vv.height - vwFootPx * part;
+    // The beginning of what is too wide
+    var x = rect.left < left || rect.width > right - left ? rect.left - left : Math.max(0, rect.right - right);
+    var y = rect.top < top || rect.bottom > foot ? (rect.top + rect.bottom - top - foot) / 2 : 0;
+    if (x || y) set.wrap.scrollBy(x, y);
+  }
+
+  /* The room before the first page */
+  function front() { return across() ? more.l : more.t; }
+
   /* How far the document has been scrolled and how much of it is on screen: { from, room, all } */
   function run() {
-    var vv = window.visualViewport, wrap = set && set.wrap;
-    if (held) return across() ? { from: wrap.scrollLeft, room: wrap.clientWidth, all: wrap.scrollWidth } : { from: wrap.scrollTop, room: wrap.clientHeight, all: wrap.scrollHeight };
+    var vv = window.visualViewport, wrap = set && set.wrap, box = held && inside();
+    if (held) return across() ? { from: wrap.scrollLeft - more.l, room: box.w, all: wrap.scrollWidth - more.l - more.r } : { from: wrap.scrollTop - more.t, room: box.h, all: wrap.scrollHeight - wrap.clientHeight + box.h - more.t - more.b };
     return { from: vv ? vv.pageTop : window.pageYOffset, room: vv ? vv.height : window.innerHeight, all: document.documentElement.scrollHeight };
   }
 
@@ -229,7 +315,7 @@ var vwView = (function () {
   function scrollTo(part) {
     var at = run(), to = Math.min(1, Math.max(0, part / 1e4)) * (at.all - at.room);
     if (held && (on.single || on.show)) { go(Math.round(part / 1e4 * (set.items.length - 1)) + 1); return; }
-    if (held) set.wrap[across() ? "scrollLeft" : "scrollTop"] = to;
+    if (held) set.wrap[across() ? "scrollLeft" : "scrollTop"] = to + front();
     else window.scrollTo(window.pageXOffset, to);
   }
 
@@ -386,6 +472,7 @@ var vwView = (function () {
     page: page,
     soon: soon,
     resized: resized,
+    onto: onto,
     perDp: perDp,
     /* Whether the pages are set out some way other than one below the other */
     other: function () { return held || reading; }

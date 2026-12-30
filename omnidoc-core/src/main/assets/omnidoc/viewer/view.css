@@ -5,16 +5,16 @@
 
   html.vw-held .vw-pages {
     position: fixed !important;
-    left: 0;
-    right: 0;
-    top: calc(var(--vw-top, 0px) - var(--vw-bar-gone, 0px));
-    bottom: calc(var(--vw-foot, 0px) + var(--vw-strip, 0px));
+    inset: 0;
+    box-sizing: border-box;
     display: flex !important;
     flex-direction: row !important;
     align-items: flex-start !important;
     justify-content: flex-start !important;
     min-height: 0 !important;
-    padding: 0 !important;
+    /* It runs on behind the bars, which are over less of it zoomed in */
+    padding: calc(var(--vw-top, 0px) - var(--vw-bar-gone, 0px)) 0 calc(var(--vw-foot, 0px) + var(--vw-strip, 0px)) !important;
+    scroll-padding: calc(var(--vw-top, 0px) - var(--vw-bar-gone, 0px)) 0 calc(var(--vw-foot, 0px) + var(--vw-strip, 0px));
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
@@ -24,12 +24,19 @@
   html.vw-held.vw-single .vw-pages { scroll-snap-type: x mandatory; }
   html.vw-held.vw-single.vw-down .vw-pages { scroll-snap-type: y mandatory; }
 
+  /* Zoomed in, no page is snapped back to: see roam() in view.js */
+  html.vw-held.vw-zoomed .vw-pages { scroll-snap-type: none !important; }
+
   html.vw-held .vw-pages > .vw-page {
     flex: none;
     margin: var(--vw-my) var(--vw-mx) !important;
     transform: scale(var(--vw-scale));
     scroll-snap-align: var(--vw-snap, center);
     scroll-snap-stop: always;
+  }
+
+  html.vw-held.vw-zoomed .vw-pages > .vw-page {
+    margin: calc(var(--vw-my) + var(--vw-t, 0px)) calc(var(--vw-mx) + var(--vw-r, 0px)) calc(var(--vw-my) + var(--vw-b, 0px)) calc(var(--vw-mx) + var(--vw-l, 0px)) !important;
   }
 
   html.vw-show body, html.vw-show .vw-pages { background: #000 !important; }
@@ -52,6 +59,8 @@
     background: #272420;
   }
   #vw-strip[hidden] { display: none; }
+  /* It would grow with the pages, and be in the way of them */
+  html.vw-zoomed #vw-strip { visibility: hidden; }
   #vw-strip::-webkit-scrollbar { display: none; }
   #vw-strip button {
     position: relative;

@@ -17,8 +17,8 @@ const PAGE_WIDTH = pages.clientWidth || window.innerWidth;
 
 /* ---- How sharp ---- */
 
-/* A page is drawn with this many times the px it takes on screen, so that a small zoom needs no more */
-const HEADROOM = 2;
+/* A page is drawn with this many times the px it takes on screen, so that a small zoom needs no more. Past that see sharpen(). */
+const HEADROOM = 1.15;
 
 /* The longest side of a canvas and the most px of one: past these a phone draws nothing, or runs out of memory */
 const MAX_SIDE = 8192, PAGE_PX = 8e6, TILE_PX = 6e6;
@@ -52,8 +52,14 @@ function within(w, h, most) {
 
 /* ---- The pages ---- */
 
-/* Pages drawn at once, and how far from the screen, in pages, they are drawn and are kept */
-const AT_ONCE = 3, DRAW = 3, KEEP = 5;
+/* Pages drawn at once of those on screen, and of those near it, and how far from it, in pages, that is */
+const AT_ONCE = 3, NEAR_AT_ONCE = 2, DRAW = 3;
+
+/* The px of all the pages that stay drawn, four bytes each, and of the small pictures that stand for the rest */
+const FEW = navigator.deviceMemory <= 3, MOST_PX = FEW ? 24e6 : 40e6, ROUGH_PX = FEW ? 6e6 : 14e6;
+
+/* The width of a small picture, and how many pages on and back they are made for while there is nothing else to do */
+const ROUGH_WIDE = 400, ROUGH_ON = 12, ROUGH_BACK = 12;
 
 let doc = null, texts = null, night = !!window.vwNight, ready = false, locked = false;
 let slots = [], sizes = [], queue = [], tiles = [], busy = 0, held = false;
@@ -70,7 +76,8 @@ function makeSlot(n) {
   // blank, queued, drawing or drawn. again: drawn before, and that picture stays until the new one is there
   const slot = {
     n, box, canvas, text, state: "blank", again: false, gone: false, mode: null, shrink: 1, page: null, size: null, layer: null,
-    task: null, fresh: null, tile: null, coming: null, pictures: null, links: null, waits: []
+    // near: within reach of the screen. worded: its words are laid over it, or being. done: they are there. rough: its small picture.
+    near: false, worded: false, done: false, rough: null, task: null, fresh: null, tile: null, coming: null, pictures: null, links: null, waits: []
   };
   box.vwSlot = slot;
   return slot;
@@ -104,6 +111,7 @@ function onScreen(slot) {
 }
 
 function want(slot) {
+  slot.near = true;
   slot.gone = false;
   if (slot.state !== "blank") return;
   slot.state = "queued";
@@ -111,6 +119,7 @@ function want(slot) {
 }
 
 function unwant(slot) {
+  slot.near = false;
   if (slot.waits.length) return;
   if (slot.state === "queued") {
     queue = queue.filter((s) => s !== slot);
@@ -121,38 +130,79 @@ function unwant(slot) {
   }
 }
 
-function release(slot) {
-  if (slot.state === "drawing") slot.gone = true;
-  if (slot.state === "drawn") blank(slot);
-}
-
 function empty(canvas) {
   if (canvas) canvas.width = canvas.height = 0;
 }
 
+/* The small picture that is seen in place of a page until it is drawn */
+function rough(slot, from, mode) {
+  if (slot.rough && slot.rough.mode === mode) return;
+  dropRough(slot);
+  const canvas = document.createElement("canvas"), by = Math.min(1, ROUGH_WIDE / from.width);
+  canvas.className = "rough";
+  canvas.width = Math.max(1, Math.round(from.width * by));
+  canvas.height = Math.max(1, Math.round(from.height * by));
+  canvas.getContext("2d", { alpha: false }).drawImage(from, 0, 0, canvas.width, canvas.height);
+  slot.rough = { canvas, mode };
+  slot.box.prepend(canvas);
+  trim(ROUGH_PX, (one) => one.rough && one.rough.canvas, dropRough, slot);
+}
+
+function dropRough(slot) {
+  if (!slot.rough) return;
+  slot.rough.canvas.remove();
+  empty(slot.rough.canvas);
+  slot.rough = null;
+}
+
+/* How far the middle of a page is from the middle of the screen */
+function far(slot) {
+  const r = slot.box.getBoundingClientRect();
+  return Math.abs(r.top + r.height / 2 - innerHeight / 2) + Math.abs(r.left + r.width / 2 - innerWidth / 2);
+}
+
+/* Lets go of the canvases furthest away until those left have no more than [most] px, but not of the one of [last] */
+function trim(most, canvasOf, drop, last) {
+  let sum = 0;
+  const all = slots.filter((slot) => canvasOf(slot)).map((slot) => { const c = canvasOf(slot), px = c.width * c.height; sum += px; return { slot, px }; });
+  if (sum <= most) return;
+  all.forEach((one) => { one.far = far(one.slot); });
+  all.sort((a, b) => b.far - a.far).forEach((one) => {
+    if (sum <= most || one.slot === last) return;
+    drop(one.slot);
+    if (!canvasOf(one.slot)) sum -= one.px;
+  });
+}
+
+const drawnCanvas = (slot) => slot.state === "drawn" ? slot.canvas : null;
+const trimPages = () => trim(MOST_PX, drawnCanvas, (slot) => { if (!slot.near && !slot.waits.length) blank(slot); });
+
 function blank(slot) {
-  empty(slot.canvas);
+  if (slot.state === "drawn" && slot.mode === night && slot.canvas.width) rough(slot, slot.canvas, slot.mode);
+  // Another in its place: an opaque one with no px is black, over the small picture too
+  put(slot, document.createElement("canvas"));
   empty(slot.fresh);
   dropTile(slot);
   if (slot.layer) slot.layer.cancel();
   texts.drawn(slot.n - 1, null);
   slot.text.replaceChildren();
   if (slot.page) slot.page.cleanup();
-  Object.assign(slot, { again: false, state: "blank", mode: null, fresh: null, layer: null, pictures: null, page: null });
+  Object.assign(slot, { again: false, state: "blank", mode: null, fresh: null, layer: null, worded: false, done: false, pictures: null, dark: false, page: null });
 }
 
-/* The nearest first, and what is on screen again sharp before any */
+/* What is on screen first, sharp again after that, and then the nearest, those the reader is on the way to before those left behind */
 function pump() {
-  const far = (slot) => {
-    const r = slot.box.getBoundingClientRect();
-    return Math.abs(r.top + r.height / 2 - innerHeight / 2) + Math.abs(r.left + r.width / 2 - innerWidth / 2);
-  };
+  if (!queue.length && !tiles.length) { soonRest(); return; }
+  const lie = new Map(queue.map((slot) => [slot, onScreen(slot)]));
+  const behind = (slot) => { const r = slot.box.getBoundingClientRect(); return (r.top + r.height / 2 - innerHeight / 2 + r.left + r.width / 2 - innerWidth / 2) * way < 0; };
+  const nearest = (among) => among.reduce((best, slot) => { const d = far(slot) * (behind(slot) ? 2 : 1); return !best || d < best.d ? { slot, d } : best; }, null);
   while (busy < AT_ONCE) {
-    if (tiles.length) { drawTile(tiles.shift()); continue; }
-    if (!queue.length) return;
-    let next = 0, best = Infinity;
-    queue.forEach((slot, i) => { const d = far(slot); if (d < best) { next = i; best = d; } });
-    draw(queue.splice(next, 1)[0]);
+    const here = nearest(queue.filter((slot) => lie.get(slot)));
+    if (!here && tiles.length) { drawTile(tiles.shift()); continue; }
+    const next = here || (busy < NEAR_AT_ONCE ? nearest(queue) : null);
+    if (!next) return;
+    queue.splice(queue.indexOf(next.slot), 1);
+    draw(next.slot);
   }
 }
 
@@ -185,30 +235,31 @@ async function draw(slot) {
     canvas.width = Math.max(1, viewport.width);
     canvas.height = Math.max(1, viewport.height);
     slot.fresh = canvas;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d", { alpha: false });
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     slot.task = page.render({ canvasContext: ctx, viewport, recordImages: mode });
-    await slot.task.promise;
+    // One that takes long is seen as it comes, where there is nothing else to see. At night it would be white till the end.
+    const early = mode || slot.again || slot.rough ? 0 : setTimeout(() => { if (slot.fresh === canvas) put(slot, canvas); }, SLOW);
+    try { await slot.task.promise; } finally { clearTimeout(early); }
     if (mode) {
-      const quads = imageQuads(page, canvas.width, 0, canvas.height, 0), sample = quads.length ? sampleOf(ctx) : null;
+      const quads = imageQuads(page, canvas.width, 0, canvas.height, 0), sample = sampleOf(ctx);
       slot.pictures = quads.map((q) => !looksLikePaper(sample, q));
-      turnOver(ctx, quads.filter((q, i) => slot.pictures[i]));
+      const keep = quads.filter((q, i) => slot.pictures[i]);
+      slot.dark = isDark(sample, keep);
+      if (!slot.dark) turnOver(ctx, keep);
     }
-    const old = slot.canvas, again = slot.again;
-    slot.box.replaceChild(canvas, old);
-    empty(old);
-    Object.assign(slot, { mode, shrink: at, canvas, fresh: null, again: false });
-    // A picture for a list of files needs no words
-    if (!vwThumb) {
-      linksOf(slot);
-      if (!again || !slot.layer) await words(slot, page, size.clone({ scale: css }));
-    }
-    slot.state = "drawn";
+    put(slot, canvas);
+    Object.assign(slot, { mode, shrink: at, fresh: null, again: false, state: "drawn" });
     if (slot.gone) blank(slot);
     else if (slot.mode !== night || !sizedForNow(slot)) redraw(slot, true);
     else {
-      slot.waits.splice(0).forEach((go) => go());
-      seen(slot);
+      // A picture for a list of files needs no words
+      if (vwThumb || slot.layer) finish(slot);
+      else if (slot.waits.length || sought && sought.part === slot.n - 1) word(slot);
+      soonRest();
       soonSharp();
+      trimPages();
     }
   } catch (e) {
     const failed = !slot.gone && slot.page && !(e instanceof pdfjsLib.RenderingCancelledException);
@@ -221,11 +272,99 @@ async function draw(slot) {
   pump();
 }
 
-let nearby = null, kept = null;
+function put(slot, canvas) {
+  const old = slot.canvas;
+  if (old === canvas) return;
+  slot.box.replaceChild(canvas, old);
+  slot.canvas = canvas;
+  empty(old);
+}
 
-/* Draws the pages near the screen and lets go of those that are far, by where they are now set out */
+/* ---- While the reader rests ---- */
+
+/* How long a page may take before what there is of it is shown, and how long without scrolling is a rest, in ms */
+const SLOW = 250, REST = 120;
+
+/* Which way the reader last went, one or minus one, and when */
+let way = 1, went = 0, wasAt = 0, resting = 0, making = false;
+
+addEventListener("scroll", () => {
+  const now = held ? pages.scrollTop + pages.scrollLeft : scrollY;
+  if (now !== wasAt) way = now > wasAt ? 1 : -1;
+  wasAt = now;
+  went = performance.now();
+  soonRest();
+}, { passive: true, capture: true });
+
+function soonRest() {
+  if (vwThumb || resting) return;
+  resting = setTimeout(rest, REST);
+}
+
+const scrolling = () => performance.now() - went < REST;
+
+/* What slows scrolling down waits for its end: the words over the pages, one page at a time, and then small pictures of the pages to come */
+async function rest() {
+  resting = 0;
+  if (!ready || making) return;
+  if (scrolling()) { soonRest(); return; }
+  const next = slots.filter((slot) => slot.state === "drawn" && !slot.worded).map((slot) => ({ slot, d: far(slot) })).sort((a, b) => a.d - b.d)[0];
+  making = true;
+  if (next) await word(next.slot);
+  const more = !!next || !busy && !queue.length && await roughOne();
+  making = false;
+  if (more) soonRest();
+}
+
+/* Lays the words over a page that is drawn, and tells those who wait for it */
+async function word(slot) {
+  if (slot.worded) return;
+  slot.worded = true;
+  const page = slot.page;
+  linksOf(slot);
+  await words(slot, page, slot.size.clone({ scale: PAGE_WIDTH / slot.size.width }));
+  if (slot.state !== "blank" && slot.page === page) finish(slot);
+}
+
+function finish(slot) {
+  slot.done = true;
+  slot.waits.splice(0).forEach((go) => go());
+  seen(slot);
+}
+
+/* Makes the small picture of the next page that has none, or says there is none to make */
+async function roughOne() {
+  const here = (vwView.page() || 1) - 1, order = [];
+  for (let k = 1; k <= ROUGH_ON; k++) order.push(here + way * k);
+  for (let k = 1; k <= ROUGH_BACK; k++) order.push(here - way * k);
+  const slot = order.map((i) => slots[i]).find((one) => one && one.state === "blank" && !one.rough && !one.unmade);
+  if (!slot) return false;
+  const mode = night, canvas = document.createElement("canvas");
+  try {
+    const page = await doc.getPage(slot.n), size = page.getViewport({ scale: 1 }), viewport = size.clone({ scale: ROUGH_WIDE / size.width * within(ROUGH_WIDE, ROUGH_WIDE * size.height / size.width, 1e6) });
+    shape(slot, size);
+    canvas.width = Math.max(1, viewport.width);
+    canvas.height = Math.max(1, viewport.height);
+    const ctx = canvas.getContext("2d", { alpha: false });
+    await page.render({ canvasContext: ctx, viewport, recordImages: mode }).promise;
+    if (mode) {
+      const sample = sampleOf(ctx), keep = imageQuads(page, canvas.width, 0, canvas.height, 0).filter((q) => !looksLikePaper(sample, q));
+      if (!isDark(sample, keep)) turnOver(ctx, keep);
+    }
+    if (mode === night && slot.state !== "drawn") rough(slot, canvas, mode);
+    if (slot.state === "blank") page.cleanup();
+  } catch (e) {
+    slot.unmade = true;
+  }
+  empty(canvas);
+  return true;
+}
+
+let nearby = null;
+
+/* Draws the pages near the screen, by where they are now set out. Those that go far are let go of by trimPages(). */
 function observe() {
-  if (nearby) { nearby.disconnect(); kept.disconnect(); }
+  if (nearby) nearby.disconnect();
   const around = (many) => {
     const px = Math.round(many * pitch * (held ? 0.5 : shrink)) + "px";
     return { root: held ? pages : null, rootMargin: held ? px : px + " 0px" };
@@ -234,17 +373,20 @@ function observe() {
     seen.forEach((one) => (one.isIntersecting ? want : unwant)(one.target.vwSlot));
     pump();
   }, around(DRAW));
-  kept = new IntersectionObserver((seen) => {
-    seen.forEach((one) => { if (!one.isIntersecting && !one.target.vwSlot.waits.length) release(one.target.vwSlot); });
-  }, around(KEEP));
-  slots.forEach((slot) => { nearby.observe(slot.box); kept.observe(slot.box); });
+  slots.forEach((slot) => nearby.observe(slot.box));
 }
 
-/* A promise that page [n] is drawn, or cannot be */
+/* A promise that page [n] is drawn, words and all, or cannot be */
 function drawnSoon(n) {
   const slot = slots[n - 1];
-  if (!slot || slot.state === "drawn") return Promise.resolve();
-  return new Promise((go) => { slot.waits.push(go); want(slot); pump(); });
+  if (!slot || slot.done) return Promise.resolve();
+  return new Promise((go) => {
+    const near = slot.near;
+    slot.waits.push(go);
+    want(slot);
+    slot.near = near;
+    if (slot.state === "drawn") word(slot); else pump();
+  });
 }
 
 /* An app that draws the WebView into a picture of its own gets none of its canvases, so for as long as it does an image of page [n] lies over it */
@@ -294,13 +436,40 @@ function sampleOf(ctx) {
   return { w, h, data: to.getImageData(0, 0, w, h).data, sx: w / width, sy: h / height };
 }
 
+/* The px of [sample] from the first to the last that [q] reaches, across and down */
+function reach(sample, q) {
+  const xs = [q[0], q[2], q[4], q[6]].map((x) => x * sample.sx), ys = [q[1], q[3], q[5], q[7]].map((y) => y * sample.sy);
+  return [Math.max(0, Math.floor(Math.min(...xs))), Math.min(sample.w, Math.ceil(Math.max(...xs))), Math.max(0, Math.floor(Math.min(...ys))), Math.min(sample.h, Math.ceil(Math.max(...ys)))];
+}
+
+/*
+ * Whether a page is dark by itself, and so is left as it is at night: most of what is round its [pictures], or of all
+ * where they leave little. Where cards on it make that a near thing, its edge tells the paper from the cards.
+ */
+function isDark(sample, pictures) {
+  const { w, h, data } = sample, under = new Uint8Array(w * h);
+  pictures.forEach((q) => {
+    const [x0, x1, y0, y1] = reach(sample, q);
+    for (let y = y0; y < y1; y++) if (x1 > x0) under.fill(1, y * w + x0, y * w + x1);
+  });
+  let n = 0, dark = 0, allDark = 0, edge = 0, darkEdge = 0;
+  for (let i = 0, o = 0; i < under.length; i++, o += 4) {
+    const is = data[o] * 0.3 + data[o + 1] * 0.59 + data[o + 2] * 0.11 < 90 ? 1 : 0;
+    allDark += is;
+    if (!under[i]) { n++; dark += is; }
+    const x = i % w;
+    if (x < 3 || x >= w - 3 || i < 3 * w || i >= (h - 3) * w) { edge++; darkEdge += is; }
+  }
+  const part = n > under.length * 0.1 ? dark / n : allDark / under.length;
+  return part > 0.5 || part > 0.35 && darkEdge > edge / 2;
+}
+
 /* Whether a picture is of paper, a scanned page, which is to be turned over with the rest: pale and with little colour */
 function looksLikePaper(sample, q) {
-  const xs = [q[0], q[2], q[4], q[6]].map((x) => x * sample.sx), ys = [q[1], q[3], q[5], q[7]].map((y) => y * sample.sy);
-  const x1 = Math.min(sample.w, Math.ceil(Math.max(...xs))), y1 = Math.min(sample.h, Math.ceil(Math.max(...ys)));
+  const [x0, x1, y0, y1] = reach(sample, q);
   let pale = 0, colour = 0, n = 0;
-  for (let y = Math.max(0, Math.floor(Math.min(...ys))); y < y1; y++) {
-    for (let x = Math.max(0, Math.floor(Math.min(...xs))); x < x1; x++) {
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
       const o = (y * sample.w + x) * 4, d = sample.data, most = Math.max(d[o], d[o + 1], d[o + 2]), least = Math.min(d[o], d[o + 1], d[o + 2]);
       if (least > 204) pale++;
       if (most) colour += (most - least) / most;
@@ -336,6 +505,7 @@ function setNight(on) {
   if (on === night) return;
   night = on;
   root.classList.toggle("vw-night", on);
+  slots.forEach(dropRough);
   slots.forEach((slot) => { if (slot.mode !== night) redraw(slot, true); });
   pump();
 }
@@ -366,7 +536,7 @@ async function drawTile(at) {
   canvas.setAttribute("aria-hidden", "true");
   canvas.width = at.wide;
   canvas.height = at.high;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { alpha: false });
   busy++;
   try {
     tile.task = slot.page.render({
@@ -376,7 +546,7 @@ async function drawTile(at) {
     tile.task = null;
     if (slot.coming !== tile || mode !== night) throw new Error("gone by");
     slot.coming = null;
-    if (mode) turnOver(ctx, imageQuads(slot.page, at.boxW * k, -at.x * k, at.boxH * k, -at.y * k).filter((q, i) => !slot.pictures || slot.pictures[i]));
+    if (mode && !slot.dark) turnOver(ctx, imageQuads(slot.page, at.boxW * k, -at.x * k, at.boxH * k, -at.y * k).filter((q, i) => !slot.pictures || slot.pictures[i]));
     // In parts of the box, whose own size is no whole number
     canvas.style.cssText = "left:" + at.x / at.boxW * 100 + "%;top:" + at.y / at.boxH * 100 + "%;width:" + at.w / at.boxW * 100 + "%;height:" + at.h / at.boxH * 100 + "%";
     slot.box.insertBefore(canvas, slot.text);
@@ -621,6 +791,7 @@ function bringToView(slot, rect, block) {
   // Zoomed in, the bars cover as much of the screen and so less of the page
   if (across < 0.999) { root.style.scrollPaddingTop = vwTopPx * across + "px"; root.style.scrollPaddingBottom = vwFootPx * across + "px"; }
   mark.scrollIntoView({ block, inline: rect.width + 2 * side > vv.width ? "start" : "nearest" });
+  vwView.onto(mark.getBoundingClientRect());
   root.style.scrollPaddingTop = root.style.scrollPaddingBottom = "";
   mark.remove();
 }
@@ -644,7 +815,7 @@ function goTo(part, from, to, quiet) {
     near();
     if (shaped) shaped.then(() => { if (sought && sought.part === part) near(); });
     want(slot);
-    pump();
+    if (slot.state === "drawn") word(slot); else pump();
   }
   vwView.soon();
 }
@@ -684,6 +855,7 @@ async function sentence(n) {
 
 async function firstHere() {
   const page = vwView.page() || 1;
+  await drawnSoon(page);
   said = [];
   base = FIRST;
   from = upTo = page - 1;
@@ -910,10 +1082,11 @@ class Pieces extends pdfjsLib.PDFDataRangeTransport {
 
 async function open() {
   const at = (path) => new URL(path, document.baseURI).href;
-  const how = { cMapUrl: at("./lib/cmaps/"), cMapPacked: true, wasmUrl: at("./lib/wasm/"), iccUrl: at("./lib/iccs/"), standardFontDataUrl: at("./fonts/") };
+  // enableHWA: shadows and see-through layers are drawn where the page is, by the graphics chip, and not copied to it one by one
+  const how = { enableHWA: true, cMapUrl: at("./lib/cmaps/"), cMapPacked: true, wasmUrl: at("./lib/wasm/"), iccUrl: at("./lib/iccs/"), standardFontDataUrl: at("./fonts/") };
   // A large file is read a piece at a time, as its pages are come to
   const length = Number(vwParams.get("ranged"));
-  if (length > 0) Object.assign(how, { range: new Pieces(length), rangeChunkSize: 65536, disableAutoFetch: true, disableStream: true });
+  if (length > 0) Object.assign(how, { range: new Pieces(length), rangeChunkSize: 262144, disableAutoFetch: true, disableStream: true });
   else how.data = await vwFetchDoc("buffer");
   const task = pdfjsLib.getDocument(how);
   task.onPassword = askPassword;

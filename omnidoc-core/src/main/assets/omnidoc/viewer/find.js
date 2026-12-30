@@ -417,6 +417,7 @@ var vwFind = (function () {
     if (box.height && (box.top < 0 || box.bottom > window.innerHeight)) {
       window.scrollBy(0, box.top - window.innerHeight / 2);
     }
+    if (window.vwView) vwView.onto(range.getBoundingClientRect());
   }
 
   function stepTo(i) {

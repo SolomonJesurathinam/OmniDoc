@@ -56,7 +56,10 @@
   /* The filter that turns a page over for the night, and nothing else */
   #vw-filters { position: absolute; left: 0; top: 0; width: 0; height: 0; visibility: hidden; contain: strict; z-index: -1; }
 
-  .pg > canvas { display: block; width: 100%; height: 100%; }
+  .pg > canvas { position: relative; display: block; width: 100%; height: 100%; }
+
+  /* A small picture of the page, under where its own is to be */
+  .pg > canvas.rough { position: absolute; left: 0; top: 0; }
 
   /* What is on screen of a page drawn again as sharp as the zoom, laid over it by pdf.mjs */
   .pg > .tile { position: absolute; z-index: 0; pointer-events: none; }
