@@ -13,7 +13,7 @@ enum class OmniDocTextStatus {
     /** The file opens with a password only. */
     PASSWORD_PROTECTED,
 
-    /** Not an Office, OpenDocument, RTF or CSV file, whatever its name says. */
+    /** Not an Office, OpenDocument, RTF, CSV or PDF file, whatever its name says. */
     UNSUPPORTED,
 
     /** The file is broken. What was read before the broken part is kept. */
@@ -28,18 +28,20 @@ data class OmniDocTextResult(
 )
 
 /**
- * The plain text of any file the engine opens, for search and indexing.
+ * The plain text of any file the engine opens, and of a PDF, for search and indexing.
  *
  * It needs no WebView and no other library, reads the file only, and may be called on any background
  * thread, from several at once. The kind of file is told from what is in it, so a misnamed one is
- * read too. A paragraph or a row is a line, and the cells of a row are parted by tabs.
+ * read too. A paragraph or a row is a line, and the cells of a row are parted by tabs. A PDF has no
+ * paragraphs, so there each line of the page is one, and a scanned one, being pictures, has no text.
  */
 object OmniDocText {
 
     const val DEFAULT_MAX_CHARS = 1_000_000
 
     @JvmStatic
-    fun canExtract(extensionOrFileName: String): Boolean = OmniDocFormat.isOfficeExtension(extensionOrFileName)
+    fun canExtract(extensionOrFileName: String): Boolean =
+        OmniDocFormat.isOfficeExtension(extensionOrFileName) || OmniDocFormat.extractExtension(extensionOrFileName) == "pdf"
 
     /** The text of [file], or an empty string where there is none to be had. Never throws. */
     @JvmStatic

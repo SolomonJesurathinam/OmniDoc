@@ -24,6 +24,9 @@ Released under the MIT Licence, the full text of which appears below.
 | PPTXjs (part of its symbol table, in symbol-fonts.js) | 1.21.1 | MIT |
 | KaTeX fonts (bundled with KaTeX) | 0.19.1 | SIL OFL 1.1 |
 | emf-converter | 5.0.16 | Apache-2.0 |
+| Adobe CMap resources, as packed by PDF.js (in `viewer/lib/cmaps/`, with their notice) | PDF.js 6.5.438 | BSD-3-Clause |
+| Adobe Glyph List (in `letters.txt`) | 2.0 | BSD-3-Clause |
+| Apache PDFBox and FontBox (rules for words and lines in a PDF's text, and additions to the glyph list) | 2.0.27 | Apache-2.0 |
 
 The other minified files are unmodified upstream distribution artifacts.
 

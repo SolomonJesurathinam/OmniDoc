@@ -40,6 +40,7 @@ internal object OfficeText {
         if (n == 0) return OmniDocTextStatus.OK
         if (n > 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte()) return Parts(file).use { readParts(it, out) }
         if (n > 511 && head.i32(0) == 0xE011CFD0.toInt() && head.i32(4) == 0xE11AB1A1.toInt()) return OleFile(file).use { readOld(it, out) }
+        if (String(head, 0, n, Charsets.ISO_8859_1).contains("%PDF-")) return PdfFile(file).use { if (PdfText(it, out).read()) OmniDocTextStatus.OK else OmniDocTextStatus.PASSWORD_PROTECTED }
         val start = String(head, 0, n, Charsets.ISO_8859_1).trimStart('\u00EF', '\u00BB', '\u00BF', ' ', '\r', '\n', '\t', '\u0000')
         if (start.startsWith("{\\rtf", true)) {
             file.inputStream().use { from ->

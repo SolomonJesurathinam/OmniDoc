@@ -122,7 +122,72 @@ class OmniDocTextTest {
         val cut = OmniDocText.read(file("e.csv", "abcdefgh".toByteArray()), 3)
         assertEquals("abc", cut.text)
         assertTrue(cut.isTruncated)
-        assertFalse(OmniDocText.canExtract("a.pdf"))
+        assertTrue(OmniDocText.canExtract("a.pdf"))
+        assertFalse(OmniDocText.canExtract("a.png"))
         assertTrue(OmniDocText.canExtract("a.ODS"))
+    }
+
+    /** A page of [orders]. [font] adds to its one font, F, and [more] is whole objects from 6 on. No list says where they are. */
+    private fun pdf(name: String, orders: String, font: String = "/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding", more: String = "", packing: String = "") = file(
+        name, """%PDF-1.4
+            1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj
+            2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1/Resources<</Font<</F 5 0 R>>>>>> endobj
+            3 0 obj <</Type/Page/Parent 2 0 R/Contents 4 0 R>> endobj
+            5 0 obj <</Type/Font$font>> endobj
+            $more
+            4 0 obj <</Length 9$packing>> stream
+ORDERS
+endstream endobj
+            """.trimIndent().replace("ORDERS", orders).toByteArray(Charsets.ISO_8859_1)
+    )
+
+    @Test
+    fun pdfWordsAndLinesComeFromWhereLettersFall() {
+        assertEquals("Hello world\nNext line\nName\tAmount", OmniDocText.extract(pdf("a.pdf",
+            "BT /F 12 Tf 50 700 Td [(He) 20 (llo) -300 (world)] TJ 0 -20 Td (Next line) Tj ET " +
+                // The right one drawn first, and one drawn twice to look bold
+                "BT /F 12 Tf 200 640 Td (Amount) Tj ET BT /F 12 Tf 50 640 Td (Name) Tj ET BT /F 12 Tf 50.2 640 Td (Name) Tj ET")))
+    }
+
+    @Test
+    fun pdfLettersSpreadOutForLooksStayOneWord() {
+        assertEquals("Fresher\nTotal 5", OmniDocText.extract(pdf("a.pdf", "BT /F 10 Tf 50 700 Td [(F) -200 (r) -200 (e) -200 (s) -200 (h) -200 (e) -200 (r)] TJ 0 -20 Td [(Total) -300 (5)] TJ ET")))
+    }
+
+    @Test
+    fun pdfPageWithAWrongChecksumIsReadToItsEnd() {
+        val orders = "BT /F 10 Tf 12 TL 50 700 Td " + (1..900).joinToString("") { "(Line $it) ' " } + "ET"
+        val bytes = java.io.ByteArrayOutputStream().also { to -> java.util.zip.DeflaterOutputStream(to).use { it.write(orders.toByteArray()) } }.toByteArray()
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1] + 1).toByte()
+        val text = OmniDocText.extract(pdf("a.pdf", String(bytes, Charsets.ISO_8859_1), packing = "/Filter/FlateDecode"))
+        assertEquals(900, text.lines().size)
+        assertTrue(text.endsWith("Line 900"))
+    }
+
+    @Test
+    fun pdfLettersComeFromTheFontsOwnList() {
+        val font = "/Subtype/TrueType/BaseFont/X/FirstChar 1/Widths[600 600 600 250]/ToUnicode 6 0 R"
+        val map = "1 begincodespacerange <01> <04> endcodespacerange 1 beginbfrange <01> <02> <0041> endbfrange 2 beginbfchar <03> <00660069> <04> <0020> endbfchar"
+        assertEquals("AB fi", OmniDocText.extract(pdf("a.pdf", "BT /F 10 Tf <01020403> Tj ET", font, "6 0 obj <</Length ${map.length}>> stream\n$map\nendstream endobj")))
+        assertEquals("caf\u00E9 \u20AC5", OmniDocText.extract(pdf("b.pdf", "BT /F 10 Tf (caf\\351 \\2005) Tj ET")))
+        assertEquals("nai\u0308ve".let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFC) },
+            OmniDocText.extract(pdf("c.pdf", "BT /F 10 Tf (na) Tj ET BT /F 10 Tf 11.12 0 Td (i) Tj ET BT /F 10 Tf 10.6 0 Td (\\250) Tj ET BT /F 10 Tf 13.34 0 Td (ve) Tj ET")))
+    }
+
+    @Test
+    fun pdfArabicIsTurnedToTheOrderItIsReadIn() {
+        // Drawn from the left as it is seen: 2026, a space, then the letters of the word from its last to its first
+        val font = "/Subtype/TrueType/BaseFont/X/FirstChar 1/Widths[500 500 500 500 500 500 500 500]/ToUnicode 6 0 R"
+        val map = "1 beginbfchar <01> <0645> <02> <0627> <03> <0644> <04> <0633> <05> <0020> <06> <0032> <07> <0030> <08> <0036> endbfchar"
+        assertEquals("\u0633\u0644\u0627\u0645 2026", OmniDocText.extract(pdf("a.pdf", "BT /F 10 Tf <060706080501020304> Tj ET", font, "6 0 obj <</Length ${map.length}>> stream\n$map\nendstream endobj")))
+    }
+
+    @Test
+    fun brokenAndEmptyPdfsNeverThrow() {
+        assertEquals(OmniDocTextStatus.DAMAGED, OmniDocText.read(file("a.pdf", "%PDF-1.7 nothing here".toByteArray())).status)
+        assertEquals(OmniDocTextResult("", OmniDocTextStatus.OK, false), OmniDocText.read(pdf("b.pdf", "q Q")))
+        assertEquals(OmniDocTextResult("Hel", OmniDocTextStatus.OK, true), OmniDocText.read(pdf("c.pdf", "BT /F 9 Tf (Hello) Tj ET"), 3))
+        val whole = pdf("d.pdf", "BT /F 9 Tf (Hello) Tj ET").readBytes()
+        for (n in 0 until whole.size step 7) OmniDocText.read(file("cut$n.pdf", whole.copyOf(n)))
     }
 }
