@@ -4,7 +4,7 @@ plugins {
     id("maven-publish")
 }
 
-description = "A viewer for Office documents in plain Android views, built on omnidoc-core."
+description = "A viewer for Office and PDF documents in plain Android views, built on omnidoc-core."
 
 android {
     namespace = "com.solomonj.omnidoc.view"

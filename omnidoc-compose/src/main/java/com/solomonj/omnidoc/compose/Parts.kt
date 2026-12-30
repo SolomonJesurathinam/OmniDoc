@@ -220,7 +220,7 @@ internal fun Menu(screen: OmniDocScreen, state: OmniDocScreenState, shown: Boole
         if (shown && screen.canTakePicture) {
             Line(R.drawable.omnidoc_ic_picture, stringResource(if (screen.isSheet) R.string.omnidoc_picture_sheet else if (screen.isSlides) R.string.omnidoc_picture_slide else R.string.omnidoc_picture_page)) { screen.takePicture() }
         }
-        if (shown && screen.has(OmniDocFeature.PRINT)) Line(R.drawable.omnidoc_ic_print, stringResource(R.string.omnidoc_print)) { screen.print() }
+        if (shown && screen.canPrint) Line(R.drawable.omnidoc_ic_print, stringResource(if (screen.isPdf) R.string.omnidoc_print_pdf else R.string.omnidoc_print)) { screen.print() }
         if (screen.has(OmniDocFeature.NIGHT_MODE)) Line(R.drawable.omnidoc_ic_night, stringResource(R.string.omnidoc_night), state.night) { screen.setNight(!state.night) }
         if (screen.config.menuItems.isNotEmpty()) HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         screen.config.menuItems.forEach { item ->
@@ -254,11 +254,11 @@ internal fun ViewPanel(screen: OmniDocScreen, state: OmniDocScreenState) {
                 choose(R.string.omnidoc_fit, R.string.omnidoc_page_width, if (slides) R.string.omnidoc_whole_slide else R.string.omnidoc_whole_page, now.wholePage) { screen.setView(now.copy(wholePage = it)) }
             }
         }
-        if (slides) {
+        if (slides || screen.hasThumbnails) {
             Spacer(Modifier.height(8.dp))
-            if (screen.has(OmniDocFeature.THUMBNAILS)) Line(R.drawable.omnidoc_ic_thumbnails, stringResource(R.string.omnidoc_thumbnails), now.thumbnails) { screen.setView(now.copy(thumbnails = !now.thumbnails)) }
-            if (screen.has(OmniDocFeature.SPEAKER_NOTES)) Line(R.drawable.omnidoc_ic_notes, stringResource(R.string.omnidoc_notes), state.notesOpen) { screen.setNotesOpen(!state.notesOpen) }
-            if (screen.has(OmniDocFeature.SLIDE_SHOW)) Line(R.drawable.omnidoc_ic_play, stringResource(R.string.omnidoc_slide_show)) { screen.startSlideShow() }
+            if (screen.hasThumbnails) Line(R.drawable.omnidoc_ic_thumbnails, stringResource(R.string.omnidoc_thumbnails), now.thumbnails) { screen.setView(now.copy(thumbnails = !now.thumbnails)) }
+            if (slides && screen.has(OmniDocFeature.SPEAKER_NOTES)) Line(R.drawable.omnidoc_ic_notes, stringResource(R.string.omnidoc_notes), state.notesOpen) { screen.setNotesOpen(!state.notesOpen) }
+            if (slides && screen.has(OmniDocFeature.SLIDE_SHOW)) Line(R.drawable.omnidoc_ic_play, stringResource(R.string.omnidoc_slide_show)) { screen.startSlideShow() }
         }
     }
 }

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>PDF</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="view.css">
+<style>
+  /* No viewport meta on this page, so the WebView lays it out at 980 px and zooms that down to fit:
+     see the token in app.css, by which the cards are made up for it. */
+  :root { --vw-zoom: 2.75; --vw-accent: #C62F2F; }
+
+  /* Only the app's double tap zooms: see pptx.html */
+  html { touch-action: manipulation; }
+
+  /* A page that is another shape than was thought must not move what is being read */
+  html { overflow-anchor: auto; }
+
+  /* The strip between two pages, how much of the width the pages take, and what the phone's own text size makes of ours */
+  :root { --pg-gap: 8px; --vw-shrink: 1; --vw-text-zoom: 1; }
+
+  body { background: #48443D; }
+
+  /* In the middle of the screen where there is less of it than that. flex: none, or a page could be pressed out of its shape. */
+  #pages {
+    box-sizing: border-box;
+    padding: 8px 0;
+    min-height: calc(100vh - var(--vw-top, 0px) - var(--vw-foot-room, 0px));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  #pages.vw-moving { will-change: transform; }
+
+  /* A page: white paper of its shape until its picture comes. Those not yet seen are taken to be as the first. */
+  .pg {
+    position: relative;
+    display: block;
+    flex: none;
+    width: calc(100% * var(--vw-shrink));
+    margin: 0 auto calc(var(--pg-gap) * var(--vw-shrink));
+    aspect-ratio: var(--pg-ratio, 0.7071);
+    background: #fff;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.35);
+  }
+  /* Set out some other way a page has a width of its own, and is scaled from it: see view.css */
+  html.vw-held .pg { width: var(--pg-width); }
+
+  /* At night the paper is black before it is drawn too, and a line parts one page from the next */
+  html.vw-night { --pg-edge: calc(1px * var(--vw-zoom)); --pg-line: #474747; }
+  html.vw-night body { background: #000; }
+  html.vw-night .pg { background: #000; box-shadow: 0 calc(-1 * var(--pg-edge)) 0 var(--pg-line); }
+  html.vw-night .pg:last-child { box-shadow: 0 calc(-1 * var(--pg-edge)) 0 var(--pg-line), 0 var(--pg-edge) 0 var(--pg-line); }
+
+  /* The filter that turns a page over for the night, and nothing else */
+  #vw-filters { position: absolute; left: 0; top: 0; width: 0; height: 0; visibility: hidden; contain: strict; z-index: -1; }
+
+  .pg > canvas { display: block; width: 100%; height: 100%; }
+
+  /* What is on screen of a page drawn again as sharp as the zoom, laid over it by pdf.mjs */
+  .pg > .tile { position: absolute; z-index: 0; pointer-events: none; }
+  .pg > img.tile { left: 0; top: 0; width: 100%; height: 100%; }
+
+  /* The strip under a page belongs to it, so that a finger that selects across it stays among words */
+  .vw-gap { position: absolute; top: 100%; left: 0; right: 0; height: calc(var(--pg-gap) * var(--vw-shrink)); user-select: text; }
+
+  /*
+   * The words over the picture of them, unseen, to be selected and marked. PDF.js's TextLayer gives each
+   * its place and the custom properties, and leaves its size and stretch to these rules. The insets size
+   * the layer: PDF.js writes a width that is no width while --scale-round-x is not set, and it is not to be.
+   */
+  .textLayer {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    line-height: 1;
+    text-align: initial;
+    text-size-adjust: none;
+    forced-color-adjust: none;
+    transform-origin: 0 0;
+    z-index: 0;
+    --min-font-size: 1;
+    --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size) * var(--vw-shrink) / var(--vw-text-zoom));
+    --min-font-size-inv: calc(1 / var(--min-font-size));
+  }
+  .textLayer span, .textLayer br { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+  .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) {
+    z-index: 1;
+    --font-height: 0;
+    --scale-x: 1;
+    --rotate: 0deg;
+    font-size: calc(var(--text-scale-factor) * var(--font-height));
+    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+  }
+  .textLayer .markedContent { display: contents; }
+  .textLayer ::selection { background: rgba(33, 150, 243, 0.35); }
+  .textLayer br::selection { background: transparent; }
+  .textLayer span[role="img"] { user-select: none; cursor: default; }
+
+  /* Small pages at the foot */
+  #vw-strip canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<!-- invert(1) hue-rotate(180deg) written out, as VW_NIGHT_MATRIX in app.js -->
+<div id="vw-filters" aria-hidden="true">
+  <svg width="0" height="0"><defs>
+    <filter id="vw-invert" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="0.574 -1.430 -0.144 0 1  -0.426 -0.430 -0.144 0 1  -0.426 -1.430 0.856 0 1  0 0 0 1 0"/>
+    </filter>
+  </defs></svg>
+</div>
+<div id="vw-status" class="vw-status vw-wait">Rendering document…</div>
+<div id="pages" class="vw-pages"></div>
+<script src="app.js"></script>
+<script src="find.js"></script>
+<script src="marks.js"></script>
+<script src="view.js"></script>
+<script src="pdf-setup.js"></script>
+<script type="module" src="pdf.mjs"></script>
+</body>
+</html>

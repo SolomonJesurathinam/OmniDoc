@@ -289,6 +289,7 @@ private fun TopBar(screen: OmniDocScreen, state: OmniDocScreenState, kind: OmniD
                         OmniDocKind.WORD_OOXML -> R.string.omnidoc_word
                         OmniDocKind.SPREADSHEET -> R.string.omnidoc_sheet
                         OmniDocKind.PRESENTATION_OOXML -> R.string.omnidoc_slides
+                        OmniDocKind.PDF -> R.string.omnidoc_pdf
                         OmniDocKind.UNSUPPORTED -> R.string.omnidoc_unsupported
                         else -> R.string.omnidoc_document
                     }), fontSize = 12.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -101,6 +101,7 @@ internal class OmniDocLoadingView(context: Context) : View(context) {
         }
         canvas.drawColor(when {
             slides -> 0xFF343029.toInt()
+            kind == OmniDocKind.PDF && !night -> 0xFF48443D.toInt()
             sheet -> if (night) 0xFF17130A.toInt() else -1
             else -> if (night) 0xFF000000.toInt() else 0xFFECE8DF.toInt()
         })

@@ -19,6 +19,7 @@ enum class OmniDocKind(
     SPREADSHEET("xlsx.html", "Spreadsheet", supportsNightMode = true, useWideViewport = false),
     PRESENTATION_OOXML("pptx.html", "Presentation", supportsNightMode = false, useWideViewport = true),
     LEGACY_OR_ODF_PROSE("prose.html", "Document", supportsNightMode = true, useWideViewport = true),
+    PDF("pdf.html", "PDF Document", supportsNightMode = true, useWideViewport = true),
     UNSUPPORTED("unsupported.html", "Unsupported File", supportsNightMode = false, supportsFind = false, supportsPrint = false, useWideViewport = false);
 
     companion object {
@@ -48,7 +49,7 @@ object OmniDocFormat {
     }
 
     @JvmStatic
-    fun isSupported(extensionOrFileName: String): Boolean = isOfficeExtension(extensionOrFileName)
+    fun isSupported(extensionOrFileName: String): Boolean = isOfficeExtension(extensionOrFileName) || extractExtension(extensionOrFileName) == "pdf"
 
     @JvmStatic
     fun extractExtension(fileNameOrExt: String): String {
@@ -74,6 +75,8 @@ object OmniDocFormat {
         val isZip = isZipHeader(headerBytes)
         val isOle = isOleCompoundHeader(headerBytes)
         val isRtf = isRtfHeader(headerBytes)
+
+        if (rawExt == "pdf" || isPdfHeader(headerBytes)) return ResolvedOmniDoc(OmniDocKind.PDF, "pdf")
 
         // Handle misnamed legacy extensions first using magic bytes
         if (rawExt == "doc" || rawExt == "dot") {
@@ -134,6 +137,9 @@ object OmniDocFormat {
             b[2] == 0x11.toByte() && b[3] == 0xE0.toByte() &&
             b[4] == 0xA1.toByte() && b[5] == 0xB1.toByte() &&
             b[6] == 0x1A.toByte() && b[7] == 0xE1.toByte()
+
+    private fun isPdfHeader(b: ByteArray?): Boolean =
+        b != null && String(b, 0, minOf(b.size, 16), Charsets.ISO_8859_1).trimStart('\uFEFF', '\u00EF', '\u00BB', '\u00BF', ' ', '\r', '\n', '\t').startsWith("%PDF-")
 
     private fun isRtfHeader(b: ByteArray?): Boolean {
         if (b == null || b.size < 5) return false

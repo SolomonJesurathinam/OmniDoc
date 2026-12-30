@@ -5,7 +5,7 @@ plugins {
     id("maven-publish")
 }
 
-description = "A viewer for Office documents in Jetpack Compose, built on omnidoc-core."
+description = "A viewer for Office and PDF documents in Jetpack Compose, built on omnidoc-core."
 
 android {
     namespace = "com.solomonj.omnidoc.compose"

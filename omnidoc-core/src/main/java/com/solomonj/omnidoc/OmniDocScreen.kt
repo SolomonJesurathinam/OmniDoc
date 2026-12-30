@@ -117,11 +117,18 @@ class OmniDocScreen(
     val isSlides: Boolean get() = kind == OmniDocKind.PRESENTATION_OOXML
     val isSheet: Boolean get() = kind == OmniDocKind.SPREADSHEET
     val isWord: Boolean get() = kind == OmniDocKind.WORD_OOXML
+    val isPdf: Boolean get() = kind == OmniDocKind.PDF
+
+    /** Whether small pages can be shown along the foot. */
+    val hasThumbnails: Boolean get() = has(OmniDocFeature.THUMBNAILS) && (isSlides || isPdf)
+
+    /** Whether the document can be printed, as a PDF with a password cannot. */
+    val canPrint: Boolean get() = has(OmniDocFeature.PRINT) && !controller.isLocked.value
 
     /** Whether the way this file is set out can be changed, or the slides have more to show. */
     val hasViewPanel: Boolean
         get() = has(OmniDocFeature.VIEW_MODES) || isWord && has(OmniDocFeature.READING_VIEW) ||
-            isSlides && (has(OmniDocFeature.THUMBNAILS) || has(OmniDocFeature.SPEAKER_NOTES) || has(OmniDocFeature.SLIDE_SHOW))
+            hasThumbnails || isSlides && (has(OmniDocFeature.SPEAKER_NOTES) || has(OmniDocFeature.SLIDE_SHOW))
 
     fun has(feature: OmniDocFeature): Boolean = config.has(feature)
 
@@ -187,7 +194,7 @@ class OmniDocScreen(
             wholePage = modes && kept.wholePage,
             reading = kind == OmniDocKind.WORD_OOXML && has(OmniDocFeature.READING_VIEW) && kept.reading,
             textSize = kept.textSize,
-            thumbnails = kind == OmniDocKind.PRESENTATION_OOXML && has(OmniDocFeature.THUMBNAILS) && kept.thumbnails
+            thumbnails = (kind == OmniDocKind.PRESENTATION_OOXML || kind == OmniDocKind.PDF) && has(OmniDocFeature.THUMBNAILS) && kept.thumbnails
         )
     }
 
@@ -402,7 +409,7 @@ class OmniDocScreen(
 
     private var reader: OmniDocReadAloud? = null
 
-    val canReadAloud: Boolean get() = has(OmniDocFeature.READ_ALOUD) && (isWord || isSlides)
+    val canReadAloud: Boolean get() = has(OmniDocFeature.READ_ALOUD) && (isWord || isSlides || isPdf)
 
     /** Reads on from where the reader is, till the end or [stopReading]. */
     fun readAloud() {

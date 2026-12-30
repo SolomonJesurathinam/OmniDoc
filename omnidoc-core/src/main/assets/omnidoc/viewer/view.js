@@ -49,7 +49,11 @@ var vwView = (function () {
    * Takes on a document of pages: { wrap, items, sizes, zoom, own, read }. [wrap] holds the pages
    * [items], whose sizes on screen one below the other are [sizes], and [zoom] is the CSS zoom they
    * have there. [own] says that nothing else tells the app the page, and [read] that it can be read
-   * as words alone.
+   * as words alone. A PDF, whose pages are drawn as they come near and are not all known in size before
+   * that, has more to say: laid(held) as it is set out anew, whole(part) for how much of the width shows a
+   * whole page, shape(n) a promise where the size of page [n] is yet to be had, small(i, button, near) to
+   * draw a small page or let go of it, zoom100() the zoom it has of its own, and link(event) what a tap
+   * there follows, or null.
    */
   function start(given) {
     set = given;
@@ -68,6 +72,7 @@ var vwView = (function () {
     root.classList.toggle("vw-down", held && !on.across && !on.show);
     root.classList.toggle("vw-show", held && on.show);
     if (read || reading) readAs(read);
+    if (set.laid) set.laid(held);
     if (held) place(single);
     else if (!read) fitDown();
     if (n > 1 || was !== held) go(n);
@@ -79,7 +84,8 @@ var vwView = (function () {
   function fitDown() {
     var tall = 0, room = window.innerHeight - vwTopPx - vwFootPx - 2 * EDGE;
     if (on.whole) set.sizes.forEach(function (s) { tall = Math.max(tall, s.h); });
-    set.wrap.style.setProperty("--vw-whole", tall > room && room > 0 ? room / tall : 1);
+    var part = tall > room && room > 0 ? room / tall : 1;
+    if (set.whole) set.whole(part); else set.wrap.style.setProperty("--vw-whole", part);
   }
 
   function place(single) {
@@ -103,6 +109,16 @@ var vwView = (function () {
       at += room;
     });
     starts.push(at);
+  }
+
+  /* Some of [sizes] are not what they were taken for. The reader stays where they are. */
+  function resized() {
+    if (!set || !held || !starts.length) return;
+    var way = across() ? "scrollLeft" : "scrollTop", n = current, off = set.wrap[way] - starts[n - 1];
+    place(on.single || on.show);
+    set.wrap[way] = starts[n - 1] + off;
+    if (asked) asked = { n: n, top: set.wrap[way] };
+    showStrip();
   }
 
   /* ---- Where the reader is ---- */
@@ -153,8 +169,11 @@ var vwView = (function () {
     }, from + tall / 2) + 1;
   }
 
-  function go(n, smooth) {
+  function go(n, smooth, shaped) {
     if (!set || !(n >= 1 && n <= set.items.length)) return;
+    var shape = set.shape && !smooth && !shaped && set.shape(n);
+    // Gone to at once, and again when its size is known, unless the reader has moved on
+    if (shape) shape.then(function () { if (page() === n) go(n, false, true); });
     if (held) {
       var to = { behavior: smooth ? "smooth" : "auto", left: 0, top: 0 };
       to[across() ? "left" : "top"] = starts[n - 1];
@@ -184,6 +203,7 @@ var vwView = (function () {
     if (!vwShown) return;
     var vv = window.visualViewport, at = run(), left = at.all - at.room;
     var zoom = window.vwSheetHost ? vwSheetHost.zoom() : vv && vv.width ? window.innerWidth / vv.width : 1;
+    if (set && set.zoom100) zoom *= set.zoom100();
     var say = "view " + Math.round(zoom * 100) + " " + (left > 1 ? Math.round(Math.min(1, Math.max(0, at.from / left)) * 1e4) : 0) + " " + (at.all > 0 ? Math.round(Math.min(1, at.room / at.all) * 1e4) : 1e4);
     if (say !== viewSaid) vwTellApp(viewSaid = say);
     if (!set || !(set.own || held || reading)) { pageSaid = ""; return; }
@@ -282,7 +302,7 @@ var vwView = (function () {
     bar.id = "vw-strip";
     document.body.appendChild(bar);
     near = new IntersectionObserver(function (seen) {
-      seen.forEach(function (one) { if (one.isIntersecting) fill(one.target); });
+      seen.forEach(function (one) { if (set.small) set.small([].indexOf.call(bar.children, one.target), one.target, one.isIntersecting); else if (one.isIntersecting) fill(one.target); });
     }, { root: bar, rootMargin: "0px 100%" });
     [].forEach.call(set.items, function (item, i) {
       var button = document.createElement("button");
@@ -335,8 +355,8 @@ var vwView = (function () {
     if (tapped) { clearTimeout(tapped); tapped = 0; return; }
     if (hit || chosen || !vwShown) return;
     var vv = window.visualViewport, part = vv ? (e.clientX - vv.offsetLeft) / vv.width : e.clientX / window.innerWidth;
-    var mark = window.vwMarks ? vwMarks.at(e.clientX, e.clientY) : null;
-    tapped = setTimeout(function () { tapped = 0; vwTellApp(mark !== null ? "mark " + mark : "tap " + Math.round(Math.min(1, Math.max(0, part)) * 100)); }, DOUBLE_MS);
+    var mark = window.vwMarks ? vwMarks.at(e.clientX, e.clientY) : null, follow = set && set.link ? set.link(e) : null;
+    tapped = setTimeout(function () { tapped = 0; if (follow) follow(); else vwTellApp(mark !== null ? "mark " + mark : "tap " + Math.round(Math.min(1, Math.max(0, part)) * 100)); }, DOUBLE_MS);
   });
 
   /* ---- What the app says ---- */
@@ -348,7 +368,8 @@ var vwView = (function () {
    */
   function command(msg) {
     var verb = msg.charAt(0);
-    if (verb === "v") { on = wanted(msg.slice(1)); lay(); }
+    // The page is asked for before the way it is known by has changed
+    if (verb === "v") { var n = page(); on = wanted(msg.slice(1)); lay(n); }
     else if (verb === "k") { strip = msg.charAt(1) === "1"; lay(); }
     else if (verb === "s") scrollTo(Number(msg.slice(1)) || 0);
     else if (verb === "+" || verb === "-") go(page() + (verb === "+" ? 1 : -1), true);
@@ -364,6 +385,8 @@ var vwView = (function () {
     go: go,
     page: page,
     soon: soon,
+    resized: resized,
+    perDp: perDp,
     /* Whether the pages are set out some way other than one below the other */
     other: function () { return held || reading; }
   };

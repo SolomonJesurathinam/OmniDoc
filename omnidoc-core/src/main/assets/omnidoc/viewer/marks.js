@@ -16,17 +16,21 @@
  */
 var vwMarks = (function () {
   var COLORS = 4;
+
+  /* A page, whatever drew it */
+  var PAGES = ".docx-wrapper > section.docx, #result > .slide, #pages > .pg";
+
   var shown = [], units = null, held = null;
 
   function canPaint() { return window.CSS && CSS.highlights; }
 
-  function sheets() { return document.querySelectorAll(".docx-wrapper > section.docx, #result > .slide"); }
+  function sheets() { return document.querySelectorAll(PAGES); }
 
   /* The page, slide or sheet [node] is on, counted from one, with [part] its part of the document */
   function placeOf(node, part) {
     var where = window.vwFindParts && vwFindParts.where;
     if (where) return where(part).place;
-    var el = node && (node.nodeType === 1 ? node : node.parentElement), page = el && el.closest(".docx-wrapper > section.docx, #result > .slide");
+    var el = node && (node.nodeType === 1 ? node : node.parentElement), page = el && el.closest(PAGES);
     return page ? [].indexOf.call(sheets(), page) + 1 : 1;
   }
 
@@ -98,7 +102,8 @@ var vwMarks = (function () {
   /* Where the reader is, and the first words there to know it by */
   function here() {
     if (window.vwSheetHost) return vwSheetHost.here();
-    var n = vwView.page() || 1, page = sheets()[n - 1];
+    var n = vwView.page() || 1, page = sheets()[n - 1], parts = window.vwFindParts;
+    if (parts && parts.flat) return { place: n, text: tidy(parts.flat(n - 1).text.slice(0, 400)).slice(0, 120) };
     var body = page && (page.querySelector(":scope > article") || page), words = "";
     if (body) {
       var walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, { acceptNode: function (t) { return t.parentElement.closest("style, script") ? 2 : 1; } }), node;
@@ -123,7 +128,7 @@ var vwMarks = (function () {
       if (/[^\s]/.test(text.slice(at, end))) {
         while (i + 1 < flat.starts.length && flat.starts[i + 1] <= at) i++;
         // The last text to start here, as an empty one starts where the next does
-        var el = flat.nodes[i].parentElement, on = el.closest(".docx-wrapper > section.docx, #result > .slide");
+        var el = flat.nodes[i].parentElement, on = el.closest(PAGES);
         if (!el.closest("header, footer")) {
           var last = paras[paras.length - 1];
           // The rest of a paragraph a page cut in two goes with what came before it
@@ -139,21 +144,25 @@ var vwMarks = (function () {
     }
     paras = asSeen(paras);
     units = [];
-    var cutter = window.Intl && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "sentence" }) : null;
     paras.forEach(function (para) {
-      var cuts = [];
-      if (cutter) for (var part of cutter.segment(para.text)) cuts.push(part.segment);
-      else cuts = para.text.match(/[^.!?।。！？]+[.!?।。！？]*\s*/g) || [para.text];
-      var from = 0;
-      cuts.forEach(function (cut) {
-        for (var k = 0; k < cut.length; k += LONGEST) {
-          var some = cut.slice(k, k + LONGEST);
-          if (/[\p{L}\p{N}]/u.test(some)) units.push({ text: tidy(some).replace(/^[•▪◦·●○■□–—*➢✓❖➔-]+\s*/, ""), page: para.page, runs: runsOf(para, from + k, from + k + some.trimEnd().length) });
-        }
-        from += cut.length;
-      });
+      cut(para.text).forEach(function (some) { units.push({ text: some.text, page: para.page, runs: runsOf(para, some.from, some.to) }); });
     });
     return units;
+  }
+
+  /* [text] in sentences, each { from, to, text }, the last as it is said, without the sign a list's line starts with */
+  function cut(text) {
+    var cutter = window.Intl && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "sentence" }) : null, cuts = [], out = [], from = 0;
+    if (cutter) for (var part of cutter.segment(text)) cuts.push(part.segment);
+    else cuts = text.match(/[^.!?।。！？]+[.!?।。！？]*\s*/g) || [text];
+    cuts.forEach(function (one) {
+      for (var k = 0; k < one.length; k += LONGEST) {
+        var some = one.slice(k, k + LONGEST);
+        if (/[\p{L}\p{N}]/u.test(some)) out.push({ from: from + k, to: from + k + some.trimEnd().length, text: tidy(some).replace(/^[•▪◦·●○■□–—*➢✓❖➔-]+\s*/, "") });
+      }
+      from += one.length;
+    });
+    return out;
   }
 
   /*
@@ -225,11 +234,13 @@ var vwMarks = (function () {
   }
 
   function say(which) {
+    if (window.vwPdfHost) { vwPdfHost.say(which); return; }
     var all = pieces(), n = which === "@" ? first() : Math.floor(Number(which)), unit = all[n];
     vwTellApp("say " + (unit ? n : all.length) + " " + all.length + " " + (unit ? unit.page : 0) + "\n" + (unit ? unit.text : ""));
   }
 
   function reading(n) {
+    if (window.vwPdfHost) { vwPdfHost.reading(n); return; }
     var unit = pieces()[n], ranges = unit ? rangesOf(unit) : [];
     set("vw-read", ranges);
     if (!ranges.length || onScreen(ranges[0])) return;
@@ -239,6 +250,12 @@ var vwMarks = (function () {
   /* ---- A picture of a page ---- */
 
   function frame(n, down) {
+    // Of a PDF only the pages near the screen are drawn, and this may be another
+    if (window.vwPdfHost && !down) vwPdfHost.ready(n).then(function () { framed(n, down); });
+    else framed(n, down);
+  }
+
+  function framed(n, down) {
     var wrap = document.querySelector(".vw-pages"), vv = window.visualViewport, wide = vv ? vv.width : innerWidth;
     if (!held) held = { x: pageXOffset, y: pageYOffset, left: wrap ? wrap.scrollLeft : 0, top: wrap ? wrap.scrollTop : 0, page: vwView.page() };
     document.documentElement.classList.add("vw-still");
@@ -266,6 +283,7 @@ var vwMarks = (function () {
   }
 
   function unframe() {
+    if (window.vwPdfHost) vwPdfHost.framed();
     if (!held) return;
     var was = held, wrap = document.querySelector(".vw-pages");
     held = null;
@@ -284,9 +302,13 @@ var vwMarks = (function () {
       if (rest === "1") tell("here", here());
       else tell("picked", picked());
     } else if (verb === "j") {
-      shown.forEach(function (mark) { if (String(mark.id) === rest && mark.range) vwFind.bringUp(mark.range); });
+      shown.forEach(function (mark) {
+        if (String(mark.id) !== rest) return;
+        if (window.vwPdfHost) vwPdfHost.goTo(mark.part, mark.at, mark.at + mark.len);
+        else if (mark.range) vwFind.bringUp(mark.range);
+      });
     } else if (verb === "r") {
-      if (rest === "!") { set("vw-read", null); units = null; }
+      if (rest === "!") { set("vw-read", null); units = null; if (window.vwPdfHost) vwPdfHost.quiet(); }
       else if (rest.charAt(0) === "=") reading(Number(rest.slice(1)));
       else say(rest);
     } else if (verb === "y") {
@@ -298,5 +320,6 @@ var vwMarks = (function () {
     return true;
   }
 
-  return { command: command, at: at, repaint: function () { units = null; if (shown.length) paint(); }, placeOf: placeOf };
+  return { command: command, at: at, repaint: function () { units = null; if (shown.length) paint(); }, placeOf: placeOf,
+    cut: cut, onScreen: onScreen, light: function (ranges) { set("vw-read", ranges); } };
 })();

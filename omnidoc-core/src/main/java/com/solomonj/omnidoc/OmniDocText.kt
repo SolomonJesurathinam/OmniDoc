@@ -40,8 +40,7 @@ object OmniDocText {
     const val DEFAULT_MAX_CHARS = 1_000_000
 
     @JvmStatic
-    fun canExtract(extensionOrFileName: String): Boolean =
-        OmniDocFormat.isOfficeExtension(extensionOrFileName) || OmniDocFormat.extractExtension(extensionOrFileName) == "pdf"
+    fun canExtract(extensionOrFileName: String): Boolean = OmniDocFormat.isSupported(extensionOrFileName)
 
     /** The text of [file], or an empty string where there is none to be had. Never throws. */
     @JvmStatic
