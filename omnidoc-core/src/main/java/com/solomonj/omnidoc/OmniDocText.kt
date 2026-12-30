@@ -13,7 +13,7 @@ enum class OmniDocTextStatus {
     /** The file opens with a password only. */
     PASSWORD_PROTECTED,
 
-    /** Not an Office, OpenDocument, RTF, CSV or PDF file, whatever its name says. */
+    /** Not an Office, OpenDocument, RTF, CSV, text or PDF file, whatever its name says. */
     UNSUPPORTED,
 
     /** The file is broken. What was read before the broken part is kept. */

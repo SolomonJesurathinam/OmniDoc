@@ -40,6 +40,7 @@ import androidx.core.view.updatePadding
 import com.solomonj.omnidoc.OmniDocConfig
 import com.solomonj.omnidoc.OmniDocController
 import com.solomonj.omnidoc.OmniDocFeature
+import com.solomonj.omnidoc.OmniDocFormat
 import com.solomonj.omnidoc.OmniDocKind
 import com.solomonj.omnidoc.OmniDocMark
 import com.solomonj.omnidoc.OmniDocPalette
@@ -419,7 +420,7 @@ class OmniDocViewer @JvmOverloads constructor(context: Context, attrs: Attribute
 
         title.text = state.title
         subtitle.setText(when (screen.kind) {
-            OmniDocKind.WORD_OOXML -> R.string.omnidoc_word
+            OmniDocKind.WORD_OOXML -> if (OmniDocFormat.extractExtension(state.title) == "txt") R.string.omnidoc_text else R.string.omnidoc_word
             OmniDocKind.SPREADSHEET -> R.string.omnidoc_sheet
             OmniDocKind.PRESENTATION_OOXML -> R.string.omnidoc_slides
             OmniDocKind.PDF -> R.string.omnidoc_pdf

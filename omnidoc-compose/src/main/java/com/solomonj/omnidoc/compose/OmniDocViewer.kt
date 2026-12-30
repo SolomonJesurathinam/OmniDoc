@@ -82,6 +82,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.solomonj.omnidoc.OmniDocConfig
 import com.solomonj.omnidoc.OmniDocController
 import com.solomonj.omnidoc.OmniDocFeature
+import com.solomonj.omnidoc.OmniDocFormat
 import com.solomonj.omnidoc.OmniDocKind
 import com.solomonj.omnidoc.OmniDocPalette
 import com.solomonj.omnidoc.OmniDocPanel
@@ -286,7 +287,7 @@ private fun TopBar(screen: OmniDocScreen, state: OmniDocScreenState, kind: OmniD
                 Text(state.title, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
                 Text(
                     stringResource(when (kind) {
-                        OmniDocKind.WORD_OOXML -> R.string.omnidoc_word
+                        OmniDocKind.WORD_OOXML -> if (OmniDocFormat.extractExtension(state.title) == "txt") R.string.omnidoc_text else R.string.omnidoc_word
                         OmniDocKind.SPREADSHEET -> R.string.omnidoc_sheet
                         OmniDocKind.PRESENTATION_OOXML -> R.string.omnidoc_slides
                         OmniDocKind.PDF -> R.string.omnidoc_pdf

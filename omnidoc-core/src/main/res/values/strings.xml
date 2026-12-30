@@ -2,6 +2,7 @@
 <!-- Every word the viewers say. An app can translate or reword any of them by giving a string of the same name. -->
 <resources>
     <string name="omnidoc_word">Word document</string>
+    <string name="omnidoc_text">Text file</string>
     <string name="omnidoc_sheet">Spreadsheet</string>
     <string name="omnidoc_slides">Presentation</string>
     <string name="omnidoc_pdf">PDF document</string>

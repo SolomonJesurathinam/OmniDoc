@@ -392,8 +392,7 @@ class OmniDocView @JvmOverloads constructor(
         bottomInsetDp = footBarDp
 
         val fileName = source.displayName(context)
-        val header = source.readHeaderBytes(context, 64)
-        val resolved = OmniDocFormat.resolve(fileName, header)
+        val resolved = OmniDocFormat.resolve(context, source)
 
         topGoneDp = 0
         slideShow = false
@@ -663,6 +662,8 @@ class OmniDocView @JvmOverloads constructor(
                 setSupportZoom(true)
                 builtInZoomControls = true
                 displayZoomControls = false
+                // The phone's own text size would change the letters and not the paper, and break its lines and pages elsewhere
+                textZoom = 100
                 mediaPlaybackRequiresUserGesture = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -20,7 +20,7 @@ class OmniDocEngineTest {
 
     @Test
     fun formatsOfOtherKindsAreLeftToTheAppsOwnViewers() {
-        for (ext in listOf("epub", "md", "markdown", "dxf", "stl", "html", "htm", "txt", "log", "json", "xml", "yaml", "yml")) {
+        for (ext in listOf("epub", "md", "markdown", "dxf", "stl", "html", "htm", "log", "json", "xml", "yaml", "yml")) {
             assertFalse(OmniDocFormat.isSupported("a.$ext"))
             assertEquals(OmniDocKind.UNSUPPORTED, OmniDocFormat.resolve("a.$ext").kind)
         }
@@ -50,6 +50,37 @@ class OmniDocEngineTest {
         // Indian bank HTML statement exported as Statement.xls -> routes safely to SPREADSHEET HTML table handler
         val bankXls = OmniDocFormat.resolve("BankStatement.xls", htmlBankTable)
         assertEquals(OmniDocKind.SPREADSHEET, bankXls.kind)
+    }
+
+    @Test
+    fun aTextFileIsKnownByItsNameAlone() {
+        assertTrue(OmniDocFormat.isSupported("notes.TXT"))
+        assertFalse(OmniDocFormat.isOfficeExtension("notes.txt"))
+        assertEquals(ResolvedOmniDoc(OmniDocKind.WORD_OOXML, "txt"), OmniDocFormat.resolve("notes.txt", "Hello <b>".toByteArray()))
+        assertEquals("rtf", OmniDocFormat.resolve("notes.txt", "{\\rtf1".toByteArray()).effectiveExtension)
+    }
+
+    @Test
+    fun aFileIsKnownByWhatIsInsideIt() {
+        fun zip(vararg names: String) = java.io.ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { z -> for (name in names) { z.putNextEntry(java.util.zip.ZipEntry(name)); z.write("application/vnd.oasis.opendocument.spreadsheet".toByteArray()); z.closeEntry() } }
+        }.toByteArray().inputStream()
+        assertEquals("pptx", OmniDocFormat.insideZip(zip("[Content_Types].xml", "_rels/.rels", "ppt/presentation.xml", "ppt/embeddings/a.xlsx")))
+        assertEquals("xlsx", OmniDocFormat.insideZip(zip("[Content_Types].xml", "xl/workbook.xml")))
+        assertEquals("docx", OmniDocFormat.insideZip(zip("word/document.xml")))
+        assertEquals("ods", OmniDocFormat.insideZip(zip("mimetype", "content.xml")))
+        assertEquals(null, OmniDocFormat.insideZip(zip("photo.jpg")))
+        assertEquals(null, OmniDocFormat.insideZip("PK\u0003\u0004 cut".toByteArray().inputStream()))
+        fun ole(name: String) = ByteArray(512 * 4).also { b ->
+            b[30] = 9; b[48] = 1
+            "Root Entry".toByteArray(Charsets.UTF_16LE).copyInto(b, 1024)
+            name.toByteArray(Charsets.UTF_16LE).copyInto(b, 1024 + 128)
+        }.inputStream()
+        assertEquals("doc", OmniDocFormat.insideOle(ole("WordDocument")))
+        assertEquals("xls", OmniDocFormat.insideOle(ole("Workbook")))
+        assertEquals("ppt", OmniDocFormat.insideOle(ole("PowerPoint Document")))
+        assertEquals(null, OmniDocFormat.insideOle(ole("EncryptedPackage")))
+        assertEquals(null, OmniDocFormat.insideOle(ByteArray(40).inputStream()))
     }
 
     @Test

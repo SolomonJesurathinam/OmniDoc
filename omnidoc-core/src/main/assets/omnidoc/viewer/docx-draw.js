@@ -380,6 +380,12 @@ function vwAimDrawing(el) {
 function vwSettleDrawings(ratio) {
   [].forEach.call(document.querySelectorAll(".docx-wrapper .vw-hole"), function (el) { el.remove(); });
   if (/Android/.test(navigator.userAgent)) vwFitWords();
+  /* One no text wraps round moves nothing else, so many are measured before any of them is moved: a page can hold thousands */
+  var moves = [];
+  function move() {
+    moves.forEach(function (to) { to[0].style[to[1]] = to[2]; });
+    moves = [];
+  }
   [].forEach.call(document.querySelectorAll(".docx-wrapper .vw-anchor"), function (el) {
     var place = el.vwPlace;
     if (!place || el.parentNode.closest(".vw-draw")) return;
@@ -387,10 +393,11 @@ function vwSettleDrawings(ratio) {
     var home = el.vwHome && el.vwHome.isConnected ? el.vwHome : (el.vwHome = el.closest("p"));
     var draw = place.draw, p = home, sheet = el.closest("section.docx");
     if (!p || !sheet) return;
+    if (draw.wrap) move();
     vwFitDrawing(el, draw, ratio);
     /* A paragraph starts, for Word, above the space before it */
     if (!draw.wrap && /^(paragraph|line)$/.test(draw.y.from) && !draw.y.align) {
-      el.style.marginTop = vwPt(draw.y.at - (parseFloat(getComputedStyle(p).marginTop) || 0) * ratio);
+      moves.push([el, "marginTop", vwPt(draw.y.at - (parseFloat(getComputedStyle(p).marginTop) || 0) * ratio)]);
     }
     var cell = place.inCell && el.closest("td"), page = vwPaper(place.page), columned = p.closest(".vw-col");
     var s = sheet.getBoundingClientRect(), room;
@@ -408,8 +415,8 @@ function vwSettleDrawings(ratio) {
     /* From the left edge of what the text is set in, or of the page */
     var x = vwAlong(cell ? Object.assign({}, draw.x, { from: "column" }) : draw.x, draw.w, local, true), left = byRoom ? room.l + x / ratio : s.left + x / ratio;
     if (!draw.wrap) {
-      if (byRoom) el.style.left = vwPt((left - s.left) * ratio);
-      if (cell && !/^(paragraph|line)$/.test(draw.y.from) && !draw.y.align) el.style.top = vwPt((room.t - s.top) * ratio + draw.y.at);
+      if (byRoom) moves.push([el, "left", vwPt((left - s.left) * ratio)]);
+      if (cell && !/^(paragraph|line)$/.test(draw.y.from) && !draw.y.align) moves.push([el, "top", vwPt((room.t - s.top) * ratio + draw.y.at)]);
       return;
     }
     var least = 20 / ratio, align = getComputedStyle(p).textAlign;
@@ -422,6 +429,7 @@ function vwSettleDrawings(ratio) {
       vwFloatDrawing(el, p, draw, page, room, left, s, ratio, !!cell);
     }
   });
+  move();
 }
 
 /* A text box that is as high as its text: Word sets its height anew, whatever the file says */

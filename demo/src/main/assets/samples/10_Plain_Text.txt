@@ -1,0 +1,15 @@
+OmniDoc plain text
+
+Garden notes
+============
+
+Plant        Packets   Row
+Tomato            12     A
+Runner bean        8     B
+Marigold          30     C
+
+A long line runs on to the next one by itself, as it does in any program that shows text, so that no word of it is lost past the edge of the paper.
+
+	A tab sets this line in.
+Tamil: தமிழ் எழுத்துகள்   Hindi: हिन्दी   Arabic: العربية   Chinese: 中文
+<b>Signs</b> & "quotes" are shown as they are.

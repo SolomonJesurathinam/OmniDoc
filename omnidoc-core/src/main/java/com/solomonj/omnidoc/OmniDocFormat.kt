@@ -1,6 +1,10 @@
 package com.solomonj.omnidoc
 
+import android.content.Context
+import java.io.BufferedInputStream
+import java.io.InputStream
 import java.util.Locale
+import java.util.zip.ZipInputStream
 
 /**
  * Supported document families and their corresponding sandboxed viewer entrypoints.
@@ -42,6 +46,8 @@ object OmniDocFormat {
         "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot"
     )
 
+    private val OTHER_EXTENSIONS = setOf("pdf", "txt")
+
     @JvmStatic
     fun isOfficeExtension(extensionOrFileName: String): Boolean {
         val ext = extractExtension(extensionOrFileName)
@@ -49,7 +55,7 @@ object OmniDocFormat {
     }
 
     @JvmStatic
-    fun isSupported(extensionOrFileName: String): Boolean = isOfficeExtension(extensionOrFileName) || extractExtension(extensionOrFileName) == "pdf"
+    fun isSupported(extensionOrFileName: String): Boolean = isOfficeExtension(extensionOrFileName) || extractExtension(extensionOrFileName) in OTHER_EXTENSIONS
 
     @JvmStatic
     fun extractExtension(fileNameOrExt: String): String {
@@ -76,7 +82,10 @@ object OmniDocFormat {
         val isOle = isOleCompoundHeader(headerBytes)
         val isRtf = isRtfHeader(headerBytes)
 
-        if (rawExt == "pdf" || isPdfHeader(headerBytes)) return ResolvedOmniDoc(OmniDocKind.PDF, "pdf")
+        if (rawExt == "pdf" && !isRtf || isPdfHeader(headerBytes)) return ResolvedOmniDoc(OmniDocKind.PDF, "pdf")
+
+        // Plain text is made pages for the Word page, by txt-read.js
+        if (rawExt == "txt" && !isZip && !isOle && !isRtf) return ResolvedOmniDoc(OmniDocKind.WORD_OOXML, "txt")
 
         // Handle misnamed legacy extensions first using magic bytes
         if (rawExt == "doc" || rawExt == "dot") {
@@ -125,6 +134,93 @@ object OmniDocFormat {
             }
         }
     }
+
+    /** As the one above, and looks into a file that holds others, whose first bytes do not say which kind it is. */
+    internal fun resolve(context: Context, source: OmniDocSource): ResolvedOmniDoc {
+        val header = source.readHeaderBytes(context, 64)
+        val name = source.displayName(context)
+        val inside = when {
+            isZipHeader(header) -> source.openStream(context)?.use(::insideZip)
+            isOleCompoundHeader(header) -> source.openStream(context)?.use(::insideOle)
+            else -> null
+        }
+        return resolve(if (inside == null || familyOf(inside) == familyOf(extractExtension(name))) name else inside, header)
+    }
+
+    private fun familyOf(ext: String): Int = when (ext) {
+        "docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf" -> 1
+        "pptx", "pptm", "ppsx", "ppsm", "potx", "potm", "ppt", "pps", "pot" -> 2
+        else -> if (ext in OFFICE_EXTENSIONS) 3 else 0
+    }
+
+    /** What a zip is, by the names of its first files: "docx", "xlsx", "pptx", "odt", "ods", or null for none of them. */
+    internal fun insideZip(from: InputStream): String? = try {
+        val zip = ZipInputStream(from)
+        var kind: String? = null
+        var left = MOST_NAMES
+        while (kind == null && left-- > 0) {
+            val name = zip.nextEntry?.name ?: break
+            kind = when {
+                name.startsWith("word/", true) -> "docx"
+                name.startsWith("xl/", true) -> "xlsx"
+                name.startsWith("ppt/", true) -> "pptx"
+                name == "mimetype" -> {
+                    val said = ByteArray(64)
+                    val n = zip.read(said).coerceAtLeast(0)
+                    val type = String(said, 0, n, Charsets.US_ASCII)
+                    if (type.contains("opendocument.text")) "odt" else if (type.contains("opendocument.spreadsheet")) "ods" else break
+                }
+                else -> null
+            }
+        }
+        kind
+    } catch (_: Exception) {
+        null
+    }
+
+    /** What an Office 97-2003 file is, by the names at the start of its directory: "doc", "xls", "ppt", or null. */
+    internal fun insideOle(from: InputStream): String? = try {
+        val stream = BufferedInputStream(from)
+        val head = ByteArray(512)
+        if (!fill(stream, head)) null else {
+            val sector = if (head[30].toInt() == 12) 4096 else 512
+            val at = (0..3).fold(0L) { sum, i -> sum or ((head[48 + i].toLong() and 0xFF) shl (8 * i)) }
+            // Past the header, which takes a sector of its own
+            var skip = (at + 1) * sector - 512
+            while (skip > 0) {
+                val got = stream.skip(skip)
+                if (got <= 0) break
+                skip -= got
+            }
+            var kind: String? = null
+            val entry = ByteArray(128)
+            var left = sector / 128
+            while (kind == null && skip == 0L && left-- > 0 && fill(stream, entry)) {
+                kind = when (String(entry, 0, 64, Charsets.UTF_16LE).substringBefore('\u0000')) {
+                    "WordDocument" -> "doc"
+                    "Workbook", "Book" -> "xls"
+                    "PowerPoint Document" -> "ppt"
+                    else -> null
+                }
+            }
+            kind
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun fill(from: InputStream, into: ByteArray): Boolean {
+        var n = 0
+        while (n < into.size) {
+            val got = from.read(into, n, into.size - n)
+            if (got < 0) return false
+            n += got
+        }
+        return true
+    }
+
+    /** A document's own files come soon after the first ones of any such zip. */
+    private const val MOST_NAMES = 24
 
     private fun isZipHeader(b: ByteArray?): Boolean =
         b != null && b.size >= 4 &&

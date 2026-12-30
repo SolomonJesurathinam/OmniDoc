@@ -160,7 +160,7 @@ class OmniDocScreen(
         if (has(OmniDocFeature.KEEP_SCREEN_ON)) keepOn(true)
         phoneIcons(_state.value.night)
 
-        val first = OmniDocFormat.resolve(source.displayName(context), source.readHeaderBytes(context)).kind
+        val first = OmniDocFormat.resolve(context, source).kind
         val settings = settingsFor(if (first == OmniDocKind.LEGACY_OR_ODF_PROSE) guessed() else first)
         set { it.copy(view = settings) }
         into.setViewSettings(settings, false)

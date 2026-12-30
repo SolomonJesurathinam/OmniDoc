@@ -60,7 +60,7 @@ internal object OfficeText {
             return OmniDocTextStatus.OK
         }
         // What is left has no mark of its own, so the name has to say it
-        if (extension !in setOf("csv", "tsv", "xls", "xlt") || n > 8 && (0 until n).count { head[it].toInt() == 0 } > 2 && !isWide(head)) return OmniDocTextStatus.UNSUPPORTED
+        if (extension !in setOf("csv", "tsv", "xls", "xlt", "txt") || n > 8 && (0 until n).count { head[it].toInt() == 0 } > 2 && !isWide(head)) return OmniDocTextStatus.UNSUPPORTED
         textReader(file).use { from ->
             val block = CharArray(8192)
             while (true) {

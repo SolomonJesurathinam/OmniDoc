@@ -32,6 +32,7 @@
                 <data android:mimeType="application/rtf" />
                 <data android:mimeType="text/rtf" />
                 <data android:mimeType="text/csv" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

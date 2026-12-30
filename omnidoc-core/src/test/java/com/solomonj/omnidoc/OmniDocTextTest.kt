@@ -117,6 +117,7 @@ class OmniDocTextTest {
         assertEquals("Date\tAmount\n1 & 2", OmniDocText.extract(file("bank.xls", "<html><style>x{}</style><table><tr><td>Date</td><td>Amount</td></tr><tr><td>1 &amp; 2</td></tr></table>".toByteArray())))
         assertEquals("in rtf", OmniDocText.extract(file("b.doc", "{\\rtf1 in rtf}".toByteArray())))
         assertEquals(OmniDocTextStatus.UNSUPPORTED, OmniDocText.read(file("c.doc", "plain".toByteArray())).status)
+        assertEquals("One\nTwo \u0BA4", OmniDocText.extract(file("c.txt", "One\r\nTwo \u0BA4\r\n".toByteArray())))
         assertEquals(OmniDocTextStatus.DAMAGED, OmniDocText.read(file("d.docx", "PK\u0003\u0004 and no more".toByteArray())).status)
         assertEquals(OmniDocTextStatus.DAMAGED, OmniDocText.read(File(folder.root, "missing.docx")).status)
         val cut = OmniDocText.read(file("e.csv", "abcdefgh".toByteArray()), 3)

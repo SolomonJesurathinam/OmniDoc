@@ -21,6 +21,7 @@ Android 8.0 (API 26) and up.
 | **Excel** | `.xlsx` `.xlsm` `.xlsb` `.xltx` `.xltm` `.xls` `.xlt` `.ods` `.csv` `.tsv` |
 | **PowerPoint** | `.pptx` `.pptm` `.ppsx` `.ppsm` `.potx` `.potm` `.ppt` `.pps` `.pot` |
 | **PDF** | `.pdf` |
+| **Text** | `.txt` |
 
 A file is known by what is in it, so a `.docx` named `.doc`, or a bank's web page named `.xls`, opens as well. Files with a password ask for it.
 

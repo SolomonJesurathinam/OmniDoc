@@ -423,6 +423,7 @@ function vwOdfText(buf) {
 
 function vwWordFromPackage(buf) {
   var head = new Uint8Array(buf, 0, Math.min(buf.byteLength, 80));
+  if (vwExt === "txt") return vwWordReader("txt-read.js").then(function () { return vwTxtAsDocx(buf); });
   // A zip of OpenDocument says so in its first file, or in the way its flat kind begins
   if (vwOdfText(buf)) return vwWordReader("odf-parts.js", "odf-chart.js", "odt-read.js").then(function () { return vwOdtAsDocx(buf); });
   if (head[0] === 0x50 && head[1] === 0x4B) return Promise.resolve(buf);
