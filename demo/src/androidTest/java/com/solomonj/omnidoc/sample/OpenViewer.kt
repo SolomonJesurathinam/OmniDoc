@@ -2,6 +2,8 @@ package com.solomonj.omnidoc.sample
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.Point
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -9,9 +11,10 @@ import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
-import androidx.test.uiautomator.Until
 import com.solomonj.omnidoc.OmniDocConfig
 import com.solomonj.omnidoc.OmniDocController
 import com.solomonj.omnidoc.OmniDocFeature
@@ -25,40 +28,25 @@ import java.io.Closeable
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.regex.Pattern
+import com.solomonj.omnidoc.R as Words
 
-private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
-
-/** Files the tests open, in a folder that is cleared before each of them. */
-object TestFiles {
-    private val folder get() = File(instrumentation.targetContext.cacheDir, "tests")
-
-    fun clear() {
-        folder.deleteRecursively()
-        folder.mkdirs()
-    }
-
-    fun write(name: String, bytes: ByteArray) = File(folder, name).apply { writeBytes(bytes) }
-
-    /** What is in a sample of the demo, or in one of the tests' own files. */
-    fun bytes(from: String): ByteArray {
-        val sample = from.first().isDigit()
-        val assets = if (sample) instrumentation.targetContext.assets else instrumentation.context.assets
-        return assets.open(if (sample) "samples/$from" else from).use { it.readBytes() }
-    }
-
-    fun copy(from: String, name: String = from) = write(name, bytes(from))
-}
+internal val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
 /** A document in one of the two viewers, seen as a person sees it (taps and words) and from inside (its controller and page). */
-class OpenViewer(file: File, compose: Boolean = false) : Closeable {
+class OpenViewer(file: File, compose: Boolean = false, features: Set<OmniDocFeature> = OmniDocFeature.standard()) : Closeable {
     private val context = instrumentation.targetContext
     private val screen: ActivityScenario<Activity>
-    private val view: OmniDocView
+    val view: OmniDocView
     val device: UiDevice = UiDevice.getInstance(instrumentation)
     val controller: OmniDocController get() = view.controller
 
     init {
-        val config = OmniDocConfig(OmniDocFeature.standard() + OmniDocFeature.KEEP_SCREEN_ON)
+        // It would wait up to ten seconds for a page to be still, which the tests wait for themselves
+        Configurator.getInstance().waitForIdleTimeout = 1000
+        // The Compose screen of the demo has its features from here
+        Settings(context).features = features + OmniDocFeature.KEEP_SCREEN_ON
+        val config = OmniDocConfig(features + OmniDocFeature.KEEP_SCREEN_ON)
         screen = ActivityScenario.launch(
             if (compose) Intent(context, ComposeActivity::class.java).putExtra("path", file.path)
             else OmniDocViewerActivity.intent(context, ViewsActivity::class.java, OmniDocSource.fromFile(file), config)
@@ -102,21 +90,112 @@ class OpenViewer(file: File, compose: Boolean = false) : Closeable {
 
     fun words(): String = js("document.body.innerText.replace(/\\s+/g, ' ')")
 
+    /** Taps the button with this label. */
     fun tap(label: Int) = find(By.desc(context.getString(label))).click()
 
-    fun find(what: androidx.test.uiautomator.BySelector): UiObject2 =
-        device.wait(Until.findObject(what.pkg(context.packageName)), WAIT * 1000L) ?: throw AssertionError("Not on the screen: $what")
+    /** Taps a line or a choice with these words. */
+    fun tapWords(words: Int) = tapWords(context.getString(words))
+
+    /** In the viewer's own parts, and not in the document. A dialog's buttons may be in capitals. */
+    fun tapWords(words: String) {
+        val what = By.text(Pattern.compile(Pattern.quote(words), Pattern.CASE_INSENSITIVE)).pkg(context.packageName)
+        fun line() = device.findObjects(what).firstOrNull { found -> generateSequence(found) { it.parent }.none { it.className == "android.webkit.WebView" } }
+        // Where it is once the panel it is on has come to a stop
+        val at = looking(WAIT * 1000L) {
+            runCatching { line()?.visibleBounds?.let { was -> SystemClock.sleep(150); was.takeIf { it == line()?.visibleBounds } } }.getOrNull()
+        } ?: throw AssertionError("Not on the screen: \"$words\"")
+        device.click(at.centerX(), at.centerY())
+    }
+
+    /** Opens the menu and taps one of its lines. */
+    fun menu(line: Int) {
+        tap(Words.string.omnidoc_more)
+        tapWords(line)
+    }
+
+    fun back() = device.pressBack()
+
+    /** Whether this comes on the screen soon. */
+    fun shows(what: BySelector, millis: Long = 3000): Boolean = looking(millis) { device.findObject(ours(what)) } != null
+
+    fun shows(words: Int): Boolean = shows(By.text(context.getString(words)))
+
+    /** Waits till [what], which was on the screen, has gone. */
+    fun awaitGone(what: BySelector) = assertTrue("Still on the screen: $what", looking(WAIT * 1000L) { if (device.hasObject(ours(what))) null else true } == true)
+
+    fun awaitPage(page: Int) = waitFor("page $page, not ${controller.pagePosition.value}") { controller.pagePosition.value?.first == page }
+
+    /** Waits until [script] is true in the page. */
+    fun awaitPage(what: String, script: String) = waitFor(what) { js("!!($script)") == "true" }
+
+    /** Turns the screen on its side or up again, for this activity alone. */
+    fun turn(side: Boolean) {
+        screen.onActivity { it.requestedOrientation = if (side) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        waitFor("the screen to turn") { onPage { it.width > it.height } == side && js("innerWidth > innerHeight") == "$side" }
+    }
+
+    /** Where on the screen the middle of what [rect] gives, a DOMRect of the page, is. */
+    fun placeOf(rect: String): Point {
+        val at = js("(() => { const r = $rect, v = visualViewport; return [(r.left + r.width / 2 - v.offsetLeft) / v.width, (r.top + r.height / 2 - v.offsetTop) / v.width].join(' ') })()").split(' ').map { it.toDouble() }
+        return onPage { page ->
+            val corner = IntArray(2).also(page::getLocationOnScreen)
+            Point(corner[0] + (at[0] * page.width).toInt(), corner[1] + (at[1] * page.width).toInt())
+        }
+    }
+
+    /** Waits till nothing of the document moves any more. */
+    fun awaitStill() {
+        var at = moved()
+        waitFor("the page to be still") { SystemClock.sleep(250); moved().let { now -> (now == at).also { at = now } } }
+    }
+
+    /** Taps the middle of [rect], once it stays where it is. */
+    fun tapAt(rect: String) {
+        var at = placeOf(rect)
+        waitFor("the page to be still") { SystemClock.sleep(200); placeOf(rect).let { now -> (now == at).also { at = now } } }
+        device.click(at.x, at.y)
+    }
+
+    /** The DOMRect of the first [words] in the page's text, for [placeOf]. */
+    fun rectOf(words: String) = """(() => { const w = document.createTreeWalker(document.body, 4); let n;
+        while (n = w.nextNode()) { const i = n.data.indexOf('$words'); if (i < 0 || n.parentElement.closest('script, style')) continue;
+        const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + ${words.length}); const b = r.getBoundingClientRect(); if (b.width) return b; } })()"""
+
+    /** How far the document has been moved sideways and down, in whatever of the page moves it. */
+    fun moved(): Pair<Int, Int> = js(
+        "(() => { let x = visualViewport.pageLeft, y = visualViewport.pageTop; for (const e of document.querySelectorAll('body *')) { x += e.scrollLeft; y += e.scrollTop } return Math.round(x) + ' ' + Math.round(y) })()"
+    ).split(' ').let { it[0].toInt() to it[1].toInt() }
+
+    private fun ours(what: BySelector) = By.copy(what).pkg(context.packageName)
+
+    fun find(what: BySelector): UiObject2 =
+        looking(WAIT * 1000L) { device.findObject(ours(what)) } ?: throw AssertionError("Not on the screen: $what")
+
+    /** What [look] finds, within [millis]. The tests' own copy of the screen, which can fall behind it, is thrown away now and then. */
+    private fun <T : Any> looking(millis: Long, look: () -> T?): T? {
+        val until = SystemClock.elapsedRealtime() + millis
+        var tries = 0
+        while (true) {
+            look()?.let { return it }
+            if (SystemClock.elapsedRealtime() > until) return null
+            SystemClock.sleep(100)
+            if (++tries % 5 == 0) instrumentation.uiAutomation.run { serviceInfo = serviceInfo }
+        }
+    }
 
     /** What [script] comes to in the document's page, as text. */
     fun js(script: String): String {
-        val done = CountDownLatch(1)
-        var answer = ""
-        screen.onActivity {
-            val page = view.first(WebView::class.java)
-            if (page == null) done.countDown() else page.evaluateJavascript("String($script)") { answer = it; done.countDown() }
+        // Asked again where there is no answer, as a page that is just then left for the next gives none
+        repeat(WAIT / 3) {
+            val done = CountDownLatch(1)
+            var answer = ""
+            screen.onActivity {
+                val page = view.first(WebView::class.java)
+                if (page == null) done.countDown() else page.evaluateJavascript("String($script)") { answer = it; done.countDown() }
+            }
+            if (done.await(3, TimeUnit.SECONDS)) return if (answer.startsWith("\"")) org.json.JSONTokener(answer).nextValue() as String else answer
         }
-        assertTrue("The page does not answer", done.await(WAIT.toLong(), TimeUnit.SECONDS))
-        return if (answer.startsWith("\"")) org.json.JSONTokener(answer).nextValue() as String else answer
+        throw AssertionError("The page does not answer")
     }
 
     fun <T> onPage(read: (WebView) -> T): T {

@@ -1,5 +1,6 @@
 package com.solomonj.omnidoc.sample
 
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
@@ -8,9 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayOutputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlin.random.Random
 import com.solomonj.omnidoc.R as Words
 
@@ -110,7 +108,7 @@ class SmokeTest {
         viewer.awaitShown(60)
         assertEquals("4000", viewer.js("document.querySelectorAll('.vw-anchor').length"))
         val took = viewer.js("Math.round(performance.now())").toInt()
-        assertTrue("Took $took ms", took < 15_000)
+        assertTrue("Took $took ms", took < if (Build.HARDWARE == "ranchu") 30_000 else 15_000) // An emulator's processor is shared
     }
 
     private fun manyDrawings(count: Int): ByteArray {
@@ -120,14 +118,6 @@ class SmokeTest {
             <wp:extent cx="80000" cy="80000"/><wp:wrapNone/><wp:docPr id="$n" name="Dot $n"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr/><wps:spPr>
             <a:xfrm><a:off x="0" y="0"/><a:ext cx="80000" cy="80000"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4488CC"/></a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"""
         }
-        val office = "http://schemas.openxmlformats.org"
-        val parts = mapOf(
-            "[Content_Types].xml" to """<Types xmlns="$office/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""",
-            "_rels/.rels" to """<Relationships xmlns="$office/package/2006/relationships"><Relationship Id="rId1" Type="$office/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""",
-            "word/document.xml" to """<w:document xmlns:w="$office/wordprocessingml/2006/main" xmlns:wp="$office/drawingml/2006/wordprocessingDrawing" xmlns:a="$office/drawingml/2006/main" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:body><w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr><w:tc><w:p>$shapes<w:r><w:t>Many dots</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/></w:body></w:document>"""
-        )
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip -> for ((name, text) in parts) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry() } }
-        return out.toByteArray()
+        return TestFiles.word("""<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr><w:tc><w:p>$shapes<w:r><w:t>Many dots</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>""")
     }
 }

@@ -22,12 +22,16 @@ JDK 17 and the Android SDK (API 36). Open the folder in Android Studio and run `
 | --- | --- | --- |
 | **Unit** | Text extraction and knowing files by what is in them, without a phone | `./gradlew testDebugUnitTest` |
 | **Smoke** | The demo on a phone or emulator: every kind of file, passwords, search, zoom, damaged files, both viewers. About a minute | `./gradlew :demo:connectedDebugAndroidTest` |
+| **Regression** | All of the smoke tests, and every button in both viewers, every kind of lock, long and broken files, memory, and how pages look | `./gradlew :demo:connectedDebugAndroidTest -Pregression` |
 
-- The smoke tests are in `demo/src/androidTest`. Unlock the phone first, and leave it alone while they run.
+- GitHub runs the unit and the smoke tests for each pull request. The regression tests are run on a phone before a release.
+- The smoke and regression tests are in `demo/src/androidTest`. Unlock the phone first, and leave it alone while they run: they tap it, turn it, and read a few words aloud. Nothing is printed, sent or saved.
 - They run on **every** phone connected, and take the demo off it at the end. For one phone only, set `ANDROID_SERIAL` to its number from `adb devices`.
 - What passed and failed is in `demo/build/reports/androidTests/connected`.
 - **A new file to open** is one line in `OpensTest.kt`, with its pages and some of its words, and the file in `demo/src/androidTest/assets`. The password of the locked ones is `omnitest`.
-- **A fault that is fixed** gets a test, which should fail without the fix.
+- **A fault that is fixed** gets a test, which should fail without the fix. One marked `@Regression` is left out of the smoke tests.
+- **How pages look** is compared with the pictures in `demo/src/androidTest/assets/looks/<width of the screen>`, and left out on a phone with a screen of another width. Each run puts its own pictures in `demo/build/outputs/connected_android_test_additional_output`. Where a page is meant to look different, look at the new picture and copy it over the old one.
+- **Files of your own** are tried too, if they are on the phone: `adb push <folder>/. /data/local/tmp/omnidoc-own`. They stay out of the repository, and the report has their numbers and not their names.
 
 ## Before a pull request
 - For anything large, open an issue first, so that no work is wasted.
@@ -43,7 +47,7 @@ Be kind and patient with one another; remarks that are not will be removed.
 
 ## Releasing (maintainer)
 1. Raise `omnidoc.version` in `gradle.properties` and write what changed in `CHANGELOG.md`.
-2. Run the unit and the smoke tests. Then try it: `./gradlew centralBundle` writes `build/repo`, which an app can name as a `maven { url = uri(...) }`.
+2. Run the unit and the regression tests, and try by hand what they cannot: a real print, a file sent to another app, and how the voice sounds. Then try the library: `./gradlew centralBundle` writes `build/repo`, which an app can name as a `maven { url = uri(...) }`.
 3. Push the tag, such as `v1.0.1`. The Release workflow tests, signs and uploads it.
 4. Look at it on [central.sonatype.com](https://central.sonatype.com/publishing) and press Publish. A published version can never be changed or taken back.
 
