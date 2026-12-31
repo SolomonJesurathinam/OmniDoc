@@ -4,7 +4,7 @@ plugins {
     id("maven-publish")
 }
 
-description = "Reads and draws Word, Excel, PowerPoint and OpenDocument files on Android, offline. Also gives their plain text."
+description = "Reads and draws Word, Excel, PowerPoint, OpenDocument and PDF files on Android, offline. Also gives their plain text."
 
 android {
     namespace = "com.solomonj.omnidoc"

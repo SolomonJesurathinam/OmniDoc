@@ -1,0 +1,109 @@
+%PDF-1.4
+1 0 obj
+<</Type/Catalog/Pages 2 0 R/Outlines 11 0 R/PageMode/UseOutlines>>
+endobj
+2 0 obj
+<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R]/Count 3/Resources<</Font<</R 6 0 R/B 7 0 R>>>>>>
+endobj
+3 0 obj
+<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 8 0 R/Annots[15 0 R 16 0 R]>>
+endobj
+4 0 obj
+<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 9 0 R>>
+endobj
+5 0 obj
+<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Contents 10 0 R>>
+endobj
+6 0 obj
+<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>
+endobj
+7 0 obj
+<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>
+endobj
+8 0 obj
+<</Length 444>>stream
+BT /B 26 Tf 72 740 Td (Portable Document \(.pdf\) Sample) Tj ET
+BT /R 12 Tf 72 705 Td (A small PDF for trying the viewer with: search, contents, links and highlights.) Tj ET
+0.78 0.18 0.18 rg 72 650 451 3 re f 0 g
+BT /B 16 Tf 72 610 Td (What is in it) Tj ET
+BT /R 12 Tf 72 585 Td (Page 2 has a table, and page 3 lies on its side.) Tj ET
+0.1 0.3 0.8 rg BT /R 12 Tf 72 560 Td (Go to the table) Tj ET
+BT /R 12 Tf 72 535 Td (example.com) Tj ET
+0 g
+endstream
+endobj
+9 0 obj
+<</Length 696>>stream
+BT /B 20 Tf 72 740 Td (A table) Tj ET
+0.95 0.9 0.9 rg 72 692 360 24 re f 0.6 G 72 692 360 24 re S 0 g
+BT /B 12 Tf 80 700 Td (Item) Tj ET
+BT /B 12 Tf 230 700 Td (Pieces) Tj ET
+BT /B 12 Tf 340 700 Td (Price) Tj ET
+1 g 72 668 360 24 re f 0.6 G 72 668 360 24 re S 0 g
+BT /R 12 Tf 80 676 Td (Notebook) Tj ET
+BT /R 12 Tf 230 676 Td (12) Tj ET
+BT /R 12 Tf 340 676 Td (480.00) Tj ET
+1 g 72 644 360 24 re f 0.6 G 72 644 360 24 re S 0 g
+BT /R 12 Tf 80 652 Td (Pencil) Tj ET
+BT /R 12 Tf 230 652 Td (40) Tj ET
+BT /R 12 Tf 340 652 Td (200.00) Tj ET
+1 g 72 620 360 24 re f 0.6 G 72 620 360 24 re S 0 g
+BT /R 12 Tf 80 628 Td (Lamp) Tj ET
+BT /R 12 Tf 230 628 Td (1) Tj ET
+BT /R 12 Tf 340 628 Td (1,250.00) Tj ET
+endstream
+endobj
+10 0 obj
+<</Length 362>>stream
+BT /B 20 Tf 72 520 Td (A page on its side) Tj ET
+0.78 0.18 0.18 rg 110 120 80 90 re f 0 g
+BT /R 12 Tf 130 100 Td (North) Tj ET
+0.78 0.18 0.18 rg 260 120 80 190 re f 0 g
+BT /R 12 Tf 280 100 Td (East) Tj ET
+0.78 0.18 0.18 rg 410 120 80 140 re f 0 g
+BT /R 12 Tf 430 100 Td (South) Tj ET
+0.78 0.18 0.18 rg 560 120 80 250 re f 0 g
+BT /R 12 Tf 580 100 Td (West) Tj ET
+endstream
+endobj
+11 0 obj
+<</Type/Outlines/First 12 0 R/Last 14 0 R/Count 3>>
+endobj
+12 0 obj
+<</Title(What is in it)/Parent 11 0 R/Next 13 0 R/Dest[3 0 R/XYZ 0 630 null]>>
+endobj
+13 0 obj
+<</Title(A table)/Parent 11 0 R/Prev 12 0 R/Next 14 0 R/Dest[4 0 R/XYZ 0 770 null]>>
+endobj
+14 0 obj
+<</Title(A page on its side)/Parent 11 0 R/Prev 13 0 R/Dest[5 0 R/Fit]>>
+endobj
+15 0 obj
+<</Type/Annot/Subtype/Link/Rect[70 555 160 574]/Border[0 0 0]/Dest[4 0 R/XYZ 0 770 null]>>
+endobj
+16 0 obj
+<</Type/Annot/Subtype/Link/Rect[70 530 145 549]/Border[0 0 0]/A<</S/URI/URI(https://example.com/)>>>>
+endobj
+xref
+0 17
+0000000000 65535 f 
+0000000009 00000 n 
+0000000091 00000 n 
+0000000193 00000 n 
+0000000295 00000 n 
+0000000375 00000 n 
+0000000456 00000 n 
+0000000544 00000 n 
+0000000637 00000 n 
+0000001128 00000 n 
+0000001871 00000 n 
+0000002281 00000 n 
+0000002349 00000 n 
+0000002444 00000 n 
+0000002545 00000 n 
+0000002634 00000 n 
+0000002741 00000 n 
+trailer<</Size 17/Root 1 0 R>>
+startxref
+2859
+%%EOF

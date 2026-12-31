@@ -20,7 +20,7 @@ class OmniDocEngineTest {
 
     @Test
     fun formatsOfOtherKindsAreLeftToTheAppsOwnViewers() {
-        for (ext in listOf("epub", "md", "markdown", "dxf", "stl", "html", "htm", "txt", "log", "json", "xml", "yaml", "yml", "pdf")) {
+        for (ext in listOf("epub", "md", "markdown", "dxf", "stl", "html", "htm", "log", "json", "xml", "yaml", "yml")) {
             assertFalse(OmniDocFormat.isSupported("a.$ext"))
             assertEquals(OmniDocKind.UNSUPPORTED, OmniDocFormat.resolve("a.$ext").kind)
         }
@@ -50,6 +50,70 @@ class OmniDocEngineTest {
         // Indian bank HTML statement exported as Statement.xls -> routes safely to SPREADSHEET HTML table handler
         val bankXls = OmniDocFormat.resolve("BankStatement.xls", htmlBankTable)
         assertEquals(OmniDocKind.SPREADSHEET, bankXls.kind)
+    }
+
+    @Test
+    fun aTextFileIsKnownByItsNameAlone() {
+        assertTrue(OmniDocFormat.isSupported("notes.TXT"))
+        assertFalse(OmniDocFormat.isOfficeExtension("notes.txt"))
+        assertEquals(ResolvedOmniDoc(OmniDocKind.WORD_OOXML, "txt"), OmniDocFormat.resolve("notes.txt", "Hello <b>".toByteArray()))
+        assertEquals("rtf", OmniDocFormat.resolve("notes.txt", "{\\rtf1".toByteArray()).effectiveExtension)
+    }
+
+    @Test
+    fun aFileIsKnownByWhatIsInsideIt() {
+        fun zip(vararg names: String) = java.io.ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { z -> for (name in names) { z.putNextEntry(java.util.zip.ZipEntry(name)); z.write("application/vnd.oasis.opendocument.spreadsheet".toByteArray()); z.closeEntry() } }
+        }.toByteArray().inputStream()
+        assertEquals("pptx", OmniDocFormat.insideZip(zip("[Content_Types].xml", "_rels/.rels", "ppt/presentation.xml", "ppt/embeddings/a.xlsx")))
+        assertEquals("xlsx", OmniDocFormat.insideZip(zip("[Content_Types].xml", "xl/workbook.xml")))
+        assertEquals("docx", OmniDocFormat.insideZip(zip("word/document.xml")))
+        assertEquals("ods", OmniDocFormat.insideZip(zip("mimetype", "content.xml")))
+        assertEquals(null, OmniDocFormat.insideZip(zip("photo.jpg")))
+        assertEquals(null, OmniDocFormat.insideZip("PK\u0003\u0004 cut".toByteArray().inputStream()))
+        fun ole(name: String) = ByteArray(512 * 4).also { b ->
+            b[30] = 9; b[48] = 1
+            "Root Entry".toByteArray(Charsets.UTF_16LE).copyInto(b, 1024)
+            name.toByteArray(Charsets.UTF_16LE).copyInto(b, 1024 + 128)
+        }.inputStream()
+        assertEquals("doc", OmniDocFormat.insideOle(ole("WordDocument")))
+        assertEquals("xls", OmniDocFormat.insideOle(ole("Workbook")))
+        assertEquals("ppt", OmniDocFormat.insideOle(ole("PowerPoint Document")))
+        assertEquals(null, OmniDocFormat.insideOle(ole("EncryptedPackage")))
+        assertEquals(null, OmniDocFormat.insideOle(ByteArray(40).inputStream()))
+    }
+
+    @Test
+    fun aPdfIsKnownByItsNameOrItsFirstBytes() {
+        assertEquals(ResolvedOmniDoc(OmniDocKind.PDF, "pdf"), OmniDocFormat.resolve("Bill.PDF"))
+        assertTrue(OmniDocFormat.isSupported("a.pdf"))
+        assertFalse(OmniDocFormat.isOfficeExtension("a.pdf"))
+        val first = "%PDF-1.7\n%".toByteArray(Charsets.ISO_8859_1)
+        for (name in listOf("scan", "Bill.docx", "Bill.doc", "Bill.xls", "download.bin")) assertEquals(OmniDocKind.PDF, OmniDocFormat.resolve(name, first).kind)
+        assertEquals(OmniDocKind.PDF, OmniDocKind.ofPage("/viewer/pdf.html"))
+        assertEquals(OmniDocInboundEvent.Locked, OmniDocProtocol.parseInboundMessage("locked"))
+    }
+
+    @Test
+    fun everyPartThePdfPageAsksForIsInTheLibraryWithItsNotice() {
+        val viewer = java.io.File("src/main/assets/omnidoc/viewer")
+        val parts = listOf("pdf.html", "pdf.mjs", "pdf-text.mjs", "pdf-setup.js", "pdf-old.mjs", "pdf-worker.mjs", "lib/pdf.min.mjs", "lib/pdf.worker.min.mjs", "lib/wasm/jbig2.wasm", "lib/wasm/openjpeg.wasm", "lib/wasm/qcms_bg.wasm",
+            "lib/iccs/CGATS001Compat-v2-micro.icc", "lib/cmaps/UniJIS-UTF16-H.bcmap", "lib/wasm/LICENSE_JBIG2", "lib/wasm/LICENSE_OPENJPEG", "lib/wasm/LICENSE_QCMS", "lib/iccs/LICENSE", "fonts/LICENSE_FOXIT.txt")
+        for (part in parts) assertTrue(part, java.io.File(viewer, part).length() > 0)
+        // PDF.js's page and its worker refuse each other unless they are of one version
+        val versions = listOf("lib/pdf.min.mjs", "lib/pdf.worker.min.mjs").map { Regex("pdfjsVersion = (\\S+)").find(java.io.File(viewer, it).readText())?.groupValues?.get(1) }
+        assertTrue(versions.toString(), versions[0] != null && versions[0] == versions[1])
+        val worker = java.io.File(viewer, "lib/pdf.worker.min.mjs").readText()
+        for (font in java.io.File(viewer, "fonts").list().orEmpty().filter { it.startsWith("Foxit") }) assertTrue(font, font in worker)
+        for (font in Regex("Foxit\\w+\\.pfb").findAll(worker)) assertTrue(font.value, java.io.File(viewer, "fonts/${font.value}").exists())
+    }
+
+    @Test
+    fun aPieceOfADocumentIsTheBytesAskedFor() {
+        assertEquals(0L..65535L, OmniDocInterceptor.pieceAsked("0", "65536", 100_000))
+        assertEquals(65536L..99_999L, OmniDocInterceptor.pieceAsked("65536", "131072", 100_000))
+        for ((from, to) in listOf(null to null, "5" to null, "-1" to "5", "7" to "7", "100000" to "100001", "x" to "9")) assertEquals(null, OmniDocInterceptor.pieceAsked(from, to, 100_000))
+        assertEquals(null, OmniDocInterceptor.pieceAsked("0", "9", -1))
     }
 
     @Test

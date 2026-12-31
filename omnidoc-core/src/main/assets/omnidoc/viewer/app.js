@@ -439,6 +439,27 @@ function vwPlaceTop() {
 vwPlaceTop();
 
 /*
+ * The place, kept as the keyboard goes. A newer WebView makes the visual viewport shorter while the
+ * keyboard is up, and part of the way to a page or a found word is then made by moving that viewport
+ * within the screen. As it grows back that part is lost, and the document would jump down by as much
+ * as the keyboard was high. What was lost is scrolled instead.
+ */
+(function () {
+  var vv = window.visualViewport;
+  if (!vv) return;
+  var top = 0, high = 0, wide = 0, scale = 0;
+  function note() { top = vv.offsetTop; high = vv.height; wide = vv.width; scale = vv.scale; }
+  note();
+  vv.addEventListener("scroll", note, { passive: true });
+  vv.addEventListener("resize", function () {
+    // A pinch changes the scale and turning the phone the width; the keyboard changes neither
+    var lost = Math.abs(vv.scale - scale) < 0.001 && Math.abs(vv.width - wide) < 1 && vv.height > high + 1 ? top - vv.offsetTop : 0;
+    note();
+    if (lost > 0.5) window.scrollBy(0, lost);
+  });
+})();
+
+/*
  * The app on the bar, over the channel, from whichever script holds it: "t<dp>" its height, which
  * the search bar under it adds to, "b<dp>" how much of it has gone up out of sight, sent as it
  * follows the reader's scrolling, and "f<dp>" the room at the foot of the screen. Answers whether

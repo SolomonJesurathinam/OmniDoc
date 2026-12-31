@@ -48,6 +48,8 @@ sealed class OmniDocInboundEvent {
     data class Frame(val left: Int, val top: Int, val width: Int, val height: Int) : OmniDocInboundEvent()
     /** The page is asking for the file's password. */
     data object AskingPassword : OmniDocInboundEvent()
+    /** A PDF has a password, and so cannot be handed to a printer as it is. */
+    data object Locked : OmniDocInboundEvent()
     /** The zoom in hundredths of the page's width, and how far down and how much of the document is on screen, each from 0 to 1. */
     data class ViewMoved(val zoom: Int, val progress: Float, val visible: Float) : OmniDocInboundEvent()
     /** A sheet, counted from one, and how far down it the reader is. Nought and nought is the start. */
@@ -86,6 +88,7 @@ object OmniDocProtocol {
     fun cmdScrollTo(progress: Float): String = "s${(progress.coerceIn(0f, 1f) * 10000).toInt()}"
     fun cmdStep(forward: Boolean): String = if (forward) "+" else "-"
     fun cmdNotes(slide: Int): String = "o$slide"
+    /** Of a sheet, and of a PDF's pages where they are to be smaller than the screen is wide. */
     fun cmdSheetZoom(percent: Int): String = "z$percent"
     fun cmdFitSheet(): String = "zf"
 
@@ -113,6 +116,7 @@ object OmniDocProtocol {
         if (msg == "loading") return OmniDocInboundEvent.Loading
         if (msg == "peek") return OmniDocInboundEvent.FirstPages
         if (msg == "asking") return OmniDocInboundEvent.AskingPassword
+        if (msg == "locked") return OmniDocInboundEvent.Locked
         if (msg == "cover 1" || msg == "cover 0") return OmniDocInboundEvent.CellSelected(msg == "cover 1")
         if (msg == "found" || msg.startsWith("found\n")) return OmniDocInboundEvent.SearchHits(parseHits(msg))
         if (msg.startsWith("say ")) {

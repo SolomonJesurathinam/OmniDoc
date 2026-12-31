@@ -1,8 +1,9 @@
 # OmniDoc
 
-**Show Word, Excel and PowerPoint files inside your Android app, offline.** A 3.2 MB library with a ready viewer in Android views and in Jetpack Compose. No server, no `INTERNET` permission, no other app needed.
+**Show Word, Excel, PowerPoint and PDF files inside your Android app, offline.** A 5.2 MB library with a ready viewer in Android views and in Jetpack Compose. No server, no `INTERNET` permission, no other app needed.
 
 - **Old files and new:** `.docx`, `.xlsx`, `.pptx`, and the `.doc`, `.xls` and `.ppt` of Office 97 to 2003
+- **PDF in the same viewer:** no second library, and the same search, bookmarks and reading aloud
 - **A whole viewer:** search, zoom, night mode, thumbnails, slide show, bookmarks, highlights, notes, reading aloud, printing; turn off what you don't want
 - **Safe with damaged files:** documents are drawn in a WebView's own process, apart from your app
 - **Plain text and previews too:** for a search index and for file lists
@@ -19,10 +20,12 @@ Android 8.0 (API 26) and up.
 | **Word** | `.docx` `.docm` `.dotx` `.dotm` `.doc` `.dot` `.odt` `.rtf` |
 | **Excel** | `.xlsx` `.xlsm` `.xlsb` `.xltx` `.xltm` `.xls` `.xlt` `.ods` `.csv` `.tsv` |
 | **PowerPoint** | `.pptx` `.pptm` `.ppsx` `.ppsm` `.potx` `.potm` `.ppt` `.pps` `.pot` |
+| **PDF** | `.pdf` |
+| **Text** | `.txt` |
 
 A file is known by what is in it, so a `.docx` named `.doc`, or a bank's web page named `.xls`, opens as well. Files with a password ask for it.
 
-**What it does not do:** it shows documents and does not edit them. Slides have no animations. Highlights and reading aloud are not for workbooks. Word 6/95 files show text only. Locked `.odt`, `.ods` and Excel 95 files cannot be opened. Pages follow Word closely, but a line or page may break in another place, most of all where a font is not on the phone.
+**What it does not do:** it shows documents and does not edit them. Slides have no animations. Highlights and reading aloud are not for workbooks. Word 6/95 files show text only. Locked `.odt`, `.ods` and Excel 95 files cannot be opened. PDF forms are shown with what is filled in, and cannot be typed into; a PDF needs a WebView of version 98 (2022) or newer, and says so on an older one. Pages follow Word closely, but a line or page may break in another place, most of all where a font is not on the phone.
 
 ## The Parts
 
@@ -38,8 +41,8 @@ A file is known by what is in it, so a `.docx` named `.doc`, or a bank's web pag
 ### 1. Add the library
 From Maven Central, in `app/build.gradle.kts`, one of:
 ```kotlin
-implementation("com.solomonj.omnidoc:omnidoc-view:1.0.0")     // Android views
-implementation("com.solomonj.omnidoc:omnidoc-compose:1.0.0")  // Compose
+implementation("com.solomonj.omnidoc:omnidoc-view:1.1.0")     // Android views
+implementation("com.solomonj.omnidoc:omnidoc-compose:1.1.0")  // Compose
 ```
 
 ### 2. Android views, from Java or Kotlin
@@ -69,9 +72,11 @@ val config = OmniDocConfig()
 ```
 `OmniDocFeature`: search, contents, page counter, scroll handle, zoom buttons, double-tap zoom, full screen, view modes (continuous or one page, up and down or sideways, page width or whole page), reading view with text size, thumbnails, speaker notes, slide show, night mode, share, open in another app, print, reopen at last place, a list of all search results, bookmarks, highlights with notes, reading aloud with the phone's own voice, and saving a page, a slide or a view of a sheet as a picture; and, only where asked for, hide bars on scroll and keep screen on. `OmniDocConfig` also takes `menuItems` and an `accentColor`. Every word shown is an `omnidoc_...` string an app can translate.
 
-Bookmarks, highlights and notes are kept in the app's own files, by the document's name and size, and the document is never changed. `OmniDocMarks(context)` lists or forgets those of a file. Highlights and reading aloud are for Word documents and slides; workbooks have bookmarks. A picture is saved to the phone from Android 10 on, and only shared before that.
+Bookmarks, highlights and notes are kept in the app's own files, by the document's name and size, and the document is never changed. `OmniDocMarks(context)` lists or forgets those of a file. Highlights and reading aloud are for Word documents, slides and PDFs with text in them, not scans; workbooks have bookmarks. A picture is saved to the phone from Android 10 on, and only shared before that.
 
-A long Word document shows its first pages while the rest is still being drawn.
+A long Word document shows its first pages while the rest is still being drawn. A PDF draws only the pages near the reader, and a large one is read piece by piece, so it opens at once.
+
+A PDF is printed as the file itself, and one with a password is not printed.
 
 Files with a password ask for it. Slides are shown without their animations.
 
@@ -89,6 +94,8 @@ OmniDocText.read(context, OmniDocSource.fromUri(uri))   // content:// links
 OmniDocText.canExtract("report.odt")                    // true for every format listed above
 ```
 Pure Kotlin with no WebView and no other library; call it on a background thread. A paragraph or a row is one line, and cells are parted by tabs. Dates and percentages read as the cell shows them; other numbers are left as saved (`1250.50`, not `$1,250.50`). Headers, footnotes, comments, speaker notes, text boxes, WordArt and SmartArt are included; hidden and deleted text is not.
+
+In a PDF a line of the page is a line of the text, in the order the file draws them, and a scan has no text.
 
 ### 6. Pictures for a File List (`OmniDocPreviews`)
 ```kotlin
@@ -111,12 +118,14 @@ OmniDoc stands on other people's open source work, and is grateful for it.
 | [PPTXjs](https://github.com/meshesha/PPTXjs) by Meshesha (MIT) | Part of its table of symbol characters |
 | emf-converter (Apache-2.0) | Draws the old Windows pictures (EMF and WMF) found in documents |
 | [JSZip](https://stuk.github.io/jszip/) with pako (MIT) | Opens the zip that newer Office files are |
+| [PDF.js](https://mozilla.github.io/pdf.js/) by Mozilla (Apache-2.0) | Draws PDF pages, with the parts it ships: OpenJPEG, the JBIG2 decoder of PDFium, qcms, the Foxit fonts and Adobe's character maps |
+| [Apache PDFBox](https://pdfbox.apache.org) (Apache-2.0) | Its rules for words and lines guided our reader of PDF text |
 | [KaTeX](https://katex.org) (MIT) | Sets equations |
 | Liberation Sans and Carlito (OFL 1.1) | Stand in for Arial and Calibri |
 
 Part of the viewer page is by Arjun Maniyani (MIT).
 
-Written for OmniDoc: the page layout and drawing round the Word engine, the slide viewer, the way sheets, charts and shapes are drawn, the readers for `.doc`, `.rtf`, `.odt`, `.ods` and `.ppt`, the text extraction, and the Android side with both viewers.
+Written for OmniDoc: the page layout and drawing round the Word engine, the slide viewer, the way sheets, charts and shapes are drawn, the readers for `.doc`, `.rtf`, `.odt`, `.ods` and `.ppt`, the text extraction, PDFs included, and the Android side with both viewers.
 
 Every notice in full: [THIRD_PARTY_LICENSES.md](omnidoc-core/src/main/assets/omnidoc/THIRD_PARTY_LICENSES.md). It is also inside the library, at `assets/omnidoc/`, for an app's own licences screen.
 

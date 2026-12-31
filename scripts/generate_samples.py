@@ -401,6 +401,78 @@ def make_odt():
     }, store_first="mimetype")
 
 
+# 9. PDF: three pages with contents and links, written by hand
+def make_pdf():
+    def line(font, size, x, y, text):
+        text = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        return f"BT /{font} {size} Tf {x} {y} Td ({text}) Tj ET\n"
+
+    first = (line("B", 26, 72, 740, "Portable Document (.pdf) Sample")
+             + line("R", 12, 72, 705, "A small PDF for trying the viewer with: search, contents, links and highlights.")
+             + "0.78 0.18 0.18 rg 72 650 451 3 re f 0 g\n"
+             + line("B", 16, 72, 610, "What is in it")
+             + line("R", 12, 72, 585, "Page 2 has a table, and page 3 lies on its side.")
+             + "0.1 0.3 0.8 rg " + line("R", 12, 72, 560, "Go to the table") + line("R", 12, 72, 535, "example.com") + "0 g\n")
+    rows = [("Item", "Pieces", "Price"), ("Notebook", "12", "480.00"), ("Pencil", "40", "200.00"), ("Lamp", "1", "1,250.00")]
+    second = line("B", 20, 72, 740, "A table")
+    for i, row in enumerate(rows):
+        y = 700 - 24 * i
+        second += ("0.95 0.9 0.9 rg " if i == 0 else "1 g ") + f"72 {y - 8} 360 24 re f 0.6 G 72 {y - 8} 360 24 re S 0 g\n"
+        second += "".join(line("B" if i == 0 else "R", 12, x, y, cell) for x, cell in zip((80, 230, 340), row))
+    third = line("B", 20, 72, 520, "A page on its side")
+    for i, (tall, name) in enumerate(((90, "North"), (190, "East"), (140, "South"), (250, "West"))):
+        x = 110 + 150 * i
+        third += f"0.78 0.18 0.18 rg {x} 120 80 {tall} re f 0 g\n" + line("R", 12, x + 20, 100, name)
+
+    objects = [
+        "<</Type/Catalog/Pages 2 0 R/Outlines 11 0 R/PageMode/UseOutlines>>",
+        "<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R]/Count 3/Resources<</Font<</R 6 0 R/B 7 0 R>>>>>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 8 0 R/Annots[15 0 R 16 0 R]>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 9 0 R>>",
+        "<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Contents 10 0 R>>",
+        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+        "<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>",
+        *(f"<</Length {len(page)}>>stream\n{page}endstream" for page in (first, second, third)),
+        "<</Type/Outlines/First 12 0 R/Last 14 0 R/Count 3>>",
+        "<</Title(What is in it)/Parent 11 0 R/Next 13 0 R/Dest[3 0 R/XYZ 0 630 null]>>",
+        "<</Title(A table)/Parent 11 0 R/Prev 12 0 R/Next 14 0 R/Dest[4 0 R/XYZ 0 770 null]>>",
+        "<</Title(A page on its side)/Parent 11 0 R/Prev 13 0 R/Dest[5 0 R/Fit]>>",
+        "<</Type/Annot/Subtype/Link/Rect[70 555 160 574]/Border[0 0 0]/Dest[4 0 R/XYZ 0 770 null]>>",
+        "<</Type/Annot/Subtype/Link/Rect[70 530 145 549]/Border[0 0 0]/A<</S/URI/URI(https://example.com/)>>>>",
+    ]
+    out, places = "%PDF-1.4\n", []
+    for n, body in enumerate(objects, 1):
+        places.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n"
+    start = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n" + "".join(f"{at:010d} 00000 n \n" for at in places)
+    out += f"trailer<</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{start}\n%%EOF\n"
+    with open(os.path.join(OUT_DIR, "09_Portable_Document.pdf"), "w", encoding="ascii", newline="\n") as f:
+        f.write(out)
+
+
+# 10. Plain text, with columns made of spaces and other scripts
+def make_txt():
+    text = """OmniDoc plain text
+
+Garden notes
+============
+
+Plant        Packets   Row
+Tomato            12     A
+Runner bean        8     B
+Marigold          30     C
+
+A long line runs on to the next one by itself, as it does in any program that shows text, so that no word of it is lost past the edge of the paper.
+
+\tA tab sets this line in.
+Tamil: தமிழ் எழுத்துகள்   Hindi: हिन्दी   Arabic: العربية   Chinese: 中文
+<b>Signs</b> & "quotes" are shown as they are.
+"""
+    with open(os.path.join(OUT_DIR, "10_Plain_Text.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
 if __name__ == "__main__":
     make_docx("01_Report.docx")
     make_xlsx()
@@ -410,4 +482,6 @@ if __name__ == "__main__":
     make_csv()
     make_rtf()
     make_odt()
+    make_pdf()
+    make_txt()
     print(f"Generated {len(os.listdir(OUT_DIR))} test files in {OUT_DIR}")

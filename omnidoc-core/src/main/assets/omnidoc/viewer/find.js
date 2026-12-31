@@ -62,6 +62,9 @@ var vwFind = (function () {
    * a book's is,
    *   top()    how far down the screen the part on the page comes out from under whatever is
    *            over it, which is where a search then starts from: see begin()
+   * and, for a PDF, whose words are read from the file and are on the page only where it is drawn,
+   *   flat(i)  part i's text as flatten() gives it, with no nodes where it is not drawn
+   *   bring(i, from, to)  brings that much of it on screen, once it is drawn
    */
   function parts() {
     if (window.vwFindParts) return window.vwFindParts;
@@ -192,6 +195,7 @@ var vwFind = (function () {
   }
 
   function flattened(i) {
+    if (parts().flat) return parts().flat(i);
     var root = parts().root(i);
     var hit = cache[i];
     if (hit && hit.root === root) return hit;
@@ -290,13 +294,14 @@ var vwFind = (function () {
   }
 
   /* As many matches as the list of them shows, and how much of what is round each */
-  var LISTED = 500, BEFORE = 36, AFTER = 80;
+  var listing = false, LISTED = 500, BEFORE = 36, AFTER = 80;
 
   /*
    * "found" and a line for each match: "<page> <where it starts in the words> <how long> <label>\t<words>",
    * the label a sheet's name. "m<n>" goes to one, counted from nought.
    */
   function list() {
+    listing = !!(parts().flat && parts().busy());
     var p = parts(), lines = [], pages = new Map();
     for (var n = 0; n < matches.length && n < LISTED; n++) {
       var match = matches[n], flat = flattened(match.part);
@@ -307,7 +312,7 @@ var vwFind = (function () {
       if (start && flat.text.charAt(start - 1) !== "\n") { var gap = flat.text.indexOf(" ", start); if (gap >= 0 && gap < from) start = gap + 1; }
       var where = p.where ? p.where(match.part) : null, i = lastUpTo(flat.starts, from), page = 1;
       if (!where && i >= 0) {
-        var on = flat.nodes[i].parentElement.closest(".docx-wrapper > section.docx, #result > .slide");
+        var on = flat.nodes[i].parentElement.closest(".docx-wrapper > section.docx, #result > .slide, #pages > .pg");
         if (!pages.has(on)) pages.set(on, vwMarks.placeOf(on || flat.nodes[i], match.part));
         page = pages.get(on);
       }
@@ -381,6 +386,11 @@ var vwFind = (function () {
     var match = matches[active];
     if (!match) return;
     var p = parts();
+    if (p.bring) {
+      var flat = flattened(match.part).folded;
+      p.bring(match.part, unfolded(flat, match.at), unfolded(flat, match.at + match.len));
+      return;
+    }
     if (p.shown() !== match.part) {
       moving = true;
       p.show(match.part);
@@ -407,6 +417,7 @@ var vwFind = (function () {
     if (box.height && (box.top < 0 || box.bottom > window.innerHeight)) {
       window.scrollBy(0, box.top - window.innerHeight / 2);
     }
+    if (window.vwView) vwView.onto(range.getBoundingClientRect());
   }
 
   function stepTo(i) {
@@ -427,7 +438,8 @@ var vwFind = (function () {
    */
   function begin() {
     var p = parts();
-    waiting = !!(p.top && p.busy && p.busy());
+    // A PDF is read from where its reader is, so the first found is the one ahead
+    waiting = !!(p.top && !p.flat && p.busy && p.busy());
     if (!waiting) {
       stepTo(ahead());
       return;
@@ -474,7 +486,8 @@ var vwFind = (function () {
    * reading every part again for each would read the whole sheet as often as a piece is drawn.
    */
   function changed(records) {
-    if (moving) return;
+    // What a PDF draws as its reader goes along changes none of its words
+    if (moving || records && parts().flat) return;
     forget(records);
     // A search that has yet to start is run from the beginning when its page is ready
     if (!query || rerunTimer || waiting) return;
@@ -566,6 +579,7 @@ var vwFind = (function () {
    * came.
    */
   function reread() {
+    if (listing && !parts().busy()) setTimeout(list, 300);
     if (!query || (matches.length && !waiting)) { changed(); return; }
     waiting = false;
     cache = [];
@@ -582,6 +596,7 @@ var vwFind = (function () {
 
   return {
     changed: changed, reread: reread, post: post,
+    fold: fold, paint: function () { if (query) paint(); }, seeking: function () { return !!query; },
     flat: flattened, rangeAt: rangeAt, placeOfRange: placeOfRange, bringUp: bringUp
   };
 })();

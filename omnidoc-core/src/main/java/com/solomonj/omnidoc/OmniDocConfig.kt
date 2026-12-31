@@ -32,7 +32,7 @@ enum class OmniDocFeature {
     BOOKMARKS,
     /** Words marked in a colour, with notes. They are kept by the app, and the document is left as it was. */
     HIGHLIGHTS,
-    /** With the phone's own voice, for Word documents and slides. */
+    /** With the phone's own voice, for Word documents, slides and PDFs. */
     READ_ALOUD,
     /** A page, a slide or what is on screen of a sheet, as a picture. */
     SAVE_PICTURE,
@@ -56,7 +56,7 @@ data class OmniDocMenuItem @JvmOverloads constructor(
 
 /**
  * What a viewer shows: its [features], the app's own [menuItems], and one [accentColor] in place of
- * blue for Word, green for Excel and orange for PowerPoint.
+ * blue for Word, green for Excel, orange for PowerPoint and red for a PDF.
  */
 data class OmniDocConfig @JvmOverloads constructor(
     val features: Set<OmniDocFeature> = OmniDocFeature.standard(),
@@ -79,7 +79,7 @@ data class OmniDocViewSettings(
     val reading: Boolean = false,
     /** The size of the text in [reading], in hundredths. */
     val textSize: Int = 100,
-    /** Slides alone: small ones along the foot. */
+    /** Slides and a PDF's pages: small ones along the foot. */
     val thumbnails: Boolean = false
 ) {
     /** As the pages take it: see view.js. */
@@ -112,6 +112,7 @@ data class OmniDocPalette(
         fun of(kind: OmniDocKind?, night: Boolean, @ColorInt accentColor: Int? = null): OmniDocPalette {
             val accent = accentColor ?: when (kind) {
                 OmniDocKind.SPREADSHEET -> if (night) 0xFF7FD6A4.toInt() else 0xFF1E7A48.toInt()
+                OmniDocKind.PDF -> if (night) 0xFFFFB3AC.toInt() else 0xFFC62F2F.toInt()
                 OmniDocKind.PRESENTATION_OOXML -> if (night) 0xFFFFB596.toInt() else 0xFFBF3F16.toInt()
                 else -> if (night) 0xFFA9C7FF.toInt() else 0xFF1F5FBF.toInt()
             }

@@ -92,6 +92,10 @@ class OmniDocController {
     private val _cellSelected = MutableStateFlow(false)
     val cellSelected: StateFlow<Boolean> = _cellSelected.asStateFlow()
 
+    /** Whether the document is a PDF with a password, which is not printed. */
+    private val _isLocked = MutableStateFlow(false)
+    val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
+
     /** A tap on nothing in particular in the document, with how far across the screen it was. */
     var onTapped: ((Float) -> Unit)? = null
 
@@ -152,7 +156,7 @@ class OmniDocController {
         attachedView?.sendCommand(OmniDocProtocol.cmdGoToOutlineEntry(entryIndex))
     }
 
-    /** One step in or out. A document already as wide as the screen goes no smaller. */
+    /** One step in or out. Only a sheet and a PDF go smaller than the screen is wide. */
     fun zoomIn() = zoomStep(1.25f)
 
     fun zoomOut() = zoomStep(0.8f)
@@ -163,10 +167,14 @@ class OmniDocController {
     }
 
     private fun zoomStep(factor: Float) {
-        if (_resolvedKind.value == OmniDocKind.SPREADSHEET) {
-            attachedView?.sendCommand(OmniDocProtocol.cmdSheetZoom((_zoomPercent.value * factor).roundToInt().coerceIn(10, 1000)))
-        } else {
-            attachedView?.zoomBy(factor)
+        val now = _zoomPercent.value
+        val to = (now * factor).roundToInt()
+        when {
+            _resolvedKind.value == OmniDocKind.SPREADSHEET -> attachedView?.sendCommand(OmniDocProtocol.cmdSheetZoom(to.coerceIn(10, 1000)))
+            // Up to the width of the screen the page sets its pages smaller itself, and past it the WebView zooms
+            _resolvedKind.value == OmniDocKind.PDF && now <= 100 && (now < 100 || to < 100) -> attachedView?.sendCommand(OmniDocProtocol.cmdSheetZoom(to.coerceIn(25, 100)))
+            _resolvedKind.value == OmniDocKind.PDF && to < 100 -> attachedView?.zoomBy(100f / now)
+            else -> attachedView?.zoomBy(factor)
         }
     }
 
@@ -204,6 +212,7 @@ class OmniDocController {
     /**
      * Exports or prints the currently rendered Word, Excel, PowerPoint, ODF or RTF
      * document directly to PDF / Printer using Android's system [PrintManager].
+     * A PDF is handed to it as it is, but for one with a password.
      */
     fun printOrSaveAsPdf(activity: Activity, jobName: String = "Document") {
         attachedView?.printDocument(activity, jobName)
@@ -224,6 +233,7 @@ class OmniDocController {
         _slideColors.value = emptyList()
         _cellSelected.value = false
         _searchHits.value = null
+        _isLocked.value = false
     }
 
     private fun setLoading(loading: Boolean) {
@@ -271,6 +281,7 @@ class OmniDocController {
             is OmniDocInboundEvent.Say -> onSay?.invoke(event)
             is OmniDocInboundEvent.Frame -> attachedView?.framed(event)
             OmniDocInboundEvent.AskingPassword -> setLoading(false)
+            OmniDocInboundEvent.Locked -> _isLocked.value = true
             OmniDocInboundEvent.Loading -> setLoading(true)
             is OmniDocInboundEvent.ViewMoved -> {
                 _zoomPercent.value = event.zoom
@@ -295,7 +306,7 @@ class OmniDocController {
 
 /**
  * Sandboxed, crash-isolated Android View capable of rendering `.docx`, `.doc`, `.xlsx`, `.xls`,
- * `.csv`, `.ods`, `.pptx`, `.ppt`, `.odt` and `.rtf` completely offline.
+ * `.csv`, `.ods`, `.pptx`, `.ppt`, `.odt`, `.rtf` and `.pdf` completely offline.
  *
  * Java & View apps can embed [OmniDocView] directly in XML or code;
  * the viewers with bars and menus, in Android views and in Compose, are built around it.
@@ -381,8 +392,7 @@ class OmniDocView @JvmOverloads constructor(
         bottomInsetDp = footBarDp
 
         val fileName = source.displayName(context)
-        val header = source.readHeaderBytes(context, 64)
-        val resolved = OmniDocFormat.resolve(fileName, header)
+        val resolved = OmniDocFormat.resolve(context, source)
 
         topGoneDp = 0
         slideShow = false
@@ -408,6 +418,9 @@ class OmniDocView @JvmOverloads constructor(
                 appendQueryParameter("view", viewSettings.encoded())
                 if (preview) appendQueryParameter("thumb", "1")
                 if (viewSettings.thumbnails) appendQueryParameter("strip", "1")
+                // A large PDF is read as its pages are come to, where it can be read from any place in it
+                val length = if (resolved.kind == OmniDocKind.PDF) source.contentLength(context) else 0
+                if (length > WHOLE_PDF) appendQueryParameter("ranged", length.toString())
                 // A page, or a sheet and how far down it
                 if (place != null) appendQueryParameter(if ('.' in place) "at" else "resume", place)
             }
@@ -527,6 +540,9 @@ class OmniDocView @JvmOverloads constructor(
         if (wv.width == 0 || wv.height == 0) return@withContext null
         val px = wv.width / 10000f
         var made: Bitmap? = null
+        // They would be drawn with the page
+        wv.isVerticalScrollBarEnabled = false
+        wv.isHorizontalScrollBarEnabled = false
         try {
             var at = frameAt(page, 0) ?: return@withContext null
             val wide = (at.width * px).roundToInt().coerceIn(1, wv.width)
@@ -555,6 +571,8 @@ class OmniDocView @JvmOverloads constructor(
             null
         } finally {
             frame = null
+            wv.isVerticalScrollBarEnabled = true
+            wv.isHorizontalScrollBarEnabled = true
             sendCommand(OmniDocProtocol.cmdFrameNoMore())
         }
     }
@@ -580,6 +598,8 @@ class OmniDocView @JvmOverloads constructor(
             if (!doubleTapZoom || slideShow || viewSettings.reading || !controller.isShown.value || controller.resolvedKind.value == OmniDocKind.SPREADSHEET) return false
             val wv = webView ?: return false
             val now = controller.zoomPercent.value.coerceAtLeast(1)
+            // A PDF set smaller than the screen brings itself back: see pdf.mjs
+            if (controller.resolvedKind.value == OmniDocKind.PDF && now < 100) return false
             val factor = if (now < 140) DOUBLE_TAP_PERCENT / now.toFloat() else 100f / now
             wv.zoomBy(factor)
             // It zooms about the middle of the screen, and the place tapped is to stay under the finger
@@ -602,7 +622,13 @@ class OmniDocView @JvmOverloads constructor(
         val wv = webView ?: return
         val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
         val safeName = jobName.ifBlank { activeSource?.displayName(context) ?: "Document" }
-        val adapter = wv.createPrintDocumentAdapter(safeName)
+        val source = activeSource
+        val adapter = if (source != null && controller.resolvedKind.value == OmniDocKind.PDF) {
+            if (controller.isLocked.value) return
+            OmniDocPdfPrint(context.applicationContext, source, safeName)
+        } else {
+            wv.createPrintDocumentAdapter(safeName)
+        }
         printManager.print(safeName, adapter, PrintAttributes.Builder().build())
     }
 
@@ -636,6 +662,8 @@ class OmniDocView @JvmOverloads constructor(
                 setSupportZoom(true)
                 builtInZoomControls = true
                 displayZoomControls = false
+                // The phone's own text size would change the letters and not the paper, and break its lines and pages elsewhere
+                textZoom = 100
                 mediaPlaybackRequiresUserGesture = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -753,6 +781,9 @@ class OmniDocView @JvmOverloads constructor(
 
     private companion object {
         const val DOUBLE_TAP_PERCENT = 220f
+
+        /** As large as a PDF may be to be read whole, in bytes. */
+        const val WHOLE_PDF = 4_000_000L
         val OLD_SLIDES = setOf("ppt", "pps", "pot")
     }
 }

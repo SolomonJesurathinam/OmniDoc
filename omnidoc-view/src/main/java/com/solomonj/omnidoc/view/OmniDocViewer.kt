@@ -40,6 +40,7 @@ import androidx.core.view.updatePadding
 import com.solomonj.omnidoc.OmniDocConfig
 import com.solomonj.omnidoc.OmniDocController
 import com.solomonj.omnidoc.OmniDocFeature
+import com.solomonj.omnidoc.OmniDocFormat
 import com.solomonj.omnidoc.OmniDocKind
 import com.solomonj.omnidoc.OmniDocMark
 import com.solomonj.omnidoc.OmniDocPalette
@@ -419,9 +420,10 @@ class OmniDocViewer @JvmOverloads constructor(context: Context, attrs: Attribute
 
         title.text = state.title
         subtitle.setText(when (screen.kind) {
-            OmniDocKind.WORD_OOXML -> R.string.omnidoc_word
+            OmniDocKind.WORD_OOXML -> if (OmniDocFormat.extractExtension(state.title) == "txt") R.string.omnidoc_text else R.string.omnidoc_word
             OmniDocKind.SPREADSHEET -> R.string.omnidoc_sheet
             OmniDocKind.PRESENTATION_OOXML -> R.string.omnidoc_slides
+            OmniDocKind.PDF -> R.string.omnidoc_pdf
             OmniDocKind.UNSUPPORTED -> R.string.omnidoc_unsupported
             else -> R.string.omnidoc_document
         })
@@ -445,16 +447,8 @@ class OmniDocViewer @JvmOverloads constructor(context: Context, attrs: Attribute
             readSpeed.text = "${now.speed.toString().removeSuffix(".0")}×"
             readSpeed.contentDescription = context.getString(R.string.omnidoc_read_speed) + " " + readSpeed.text
         }
-        if (state.searchOpen && !query.hasFocus()) {
-            typing = true
-            query.setText(screen.controller.searchState.value.query)
-            typing = false
-            query.requestFocus()
-            query.post { keyboard(true) }
-        } else if (!state.searchOpen && query.hasFocus()) {
-            keyboard(false)
-            query.clearFocus()
-        }
+        // Not by its focus, which is lost as soon as the search bar is hidden
+        if (state.searchOpen != searchDrawn) keyboardFor(state.searchOpen, screen)
 
         // Out of sight and not gone, so that the height it takes when it is back stays known
         move(topBar, state.barsVisible, -1)
@@ -585,6 +579,23 @@ class OmniDocViewer @JvmOverloads constructor(context: Context, attrs: Attribute
         onBackWanted?.invoke(screen.wantsBack(screen.state.value, screen.controller.cellSelected.value))
     }
 
+    /** Whether the search was open when last drawn. */
+    private var searchDrawn = false
+
+    private fun keyboardFor(search: Boolean, screen: OmniDocScreen) {
+        searchDrawn = search
+        if (!search) {
+            keyboard(false)
+            query.clearFocus()
+            return
+        }
+        typing = true
+        query.setText(screen.controller.searchState.value.query)
+        typing = false
+        query.requestFocus()
+        query.post { keyboard(true) }
+    }
+
     private fun keyboard(up: Boolean, into: View = query) {
         val keys = context.getSystemService(InputMethodManager::class.java)
         if (up) keys.showSoftInput(into, InputMethodManager.SHOW_IMPLICIT) else keys.hideSoftInputFromWindow(windowToken, 0)
@@ -640,7 +651,7 @@ class OmniDocViewer @JvmOverloads constructor(context: Context, attrs: Attribute
         if (shown && screen.canTakePicture) {
             line(R.drawable.omnidoc_ic_picture, if (screen.isSheet) R.string.omnidoc_picture_sheet else if (screen.isSlides) R.string.omnidoc_picture_slide else R.string.omnidoc_picture_page) { screen.takePicture() }
         }
-        if (shown && screen.has(OmniDocFeature.PRINT)) line(R.drawable.omnidoc_ic_print, R.string.omnidoc_print) { screen.print() }
+        if (shown && screen.canPrint) line(R.drawable.omnidoc_ic_print, if (screen.isPdf) R.string.omnidoc_print_pdf else R.string.omnidoc_print) { screen.print() }
         if (screen.has(OmniDocFeature.NIGHT_MODE)) line(R.drawable.omnidoc_ic_night, R.string.omnidoc_night, state.night) { screen.setNight(!state.night) }
         if (screen.config.menuItems.isNotEmpty() && childCount > 0) {
             addView(View(context).apply { setBackgroundColor(palette.line) }, LinearLayout.LayoutParams(FILL, dp(1)).apply { setMargins(dp(20), dp(6), dp(20), dp(6)) })
@@ -678,12 +689,12 @@ class OmniDocViewer @JvmOverloads constructor(context: Context, attrs: Attribute
             choose(R.string.omnidoc_scroll, R.string.omnidoc_up_down, R.string.omnidoc_sideways, now.sideways) { screen.setView(now.copy(sideways = it)) }
             choose(R.string.omnidoc_fit, R.string.omnidoc_page_width, if (slides) R.string.omnidoc_whole_slide else R.string.omnidoc_whole_page, now.wholePage) { screen.setView(now.copy(wholePage = it)) }
         }
-        if (slides) {
+        if (slides || screen.hasThumbnails) {
             addView(View(context), LinearLayout.LayoutParams(FILL, dp(8)))
             fun line(icon: Int, title: Int, on: Boolean?, tap: () -> Unit) = addView(MenuLine(context, palette, icon(icon), context.getString(title), on, tap))
-            if (screen.has(OmniDocFeature.THUMBNAILS)) line(R.drawable.omnidoc_ic_thumbnails, R.string.omnidoc_thumbnails, now.thumbnails) { screen.setView(now.copy(thumbnails = !now.thumbnails)) }
-            if (screen.has(OmniDocFeature.SPEAKER_NOTES)) line(R.drawable.omnidoc_ic_notes, R.string.omnidoc_notes, state.notesOpen) { screen.setNotesOpen(!state.notesOpen) }
-            if (screen.has(OmniDocFeature.SLIDE_SHOW)) line(R.drawable.omnidoc_ic_play, R.string.omnidoc_slide_show, null) { screen.startSlideShow() }
+            if (screen.hasThumbnails) line(R.drawable.omnidoc_ic_thumbnails, R.string.omnidoc_thumbnails, now.thumbnails) { screen.setView(now.copy(thumbnails = !now.thumbnails)) }
+            if (slides && screen.has(OmniDocFeature.SPEAKER_NOTES)) line(R.drawable.omnidoc_ic_notes, R.string.omnidoc_notes, state.notesOpen) { screen.setNotesOpen(!state.notesOpen) }
+            if (slides && screen.has(OmniDocFeature.SLIDE_SHOW)) line(R.drawable.omnidoc_ic_play, R.string.omnidoc_slide_show, null) { screen.startSlideShow() }
         }
     })
 

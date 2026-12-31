@@ -13,8 +13,9 @@ import java.util.Locale
  * Zero-socket, zero-Base64 virtual HTTPS origin interceptor (`https://omnidoc.appassets.androidplatform.net`).
  *
  * - Serves bundled viewer HTML/JS/CSS/WOFF2 from `assets/omnidoc/viewer/...` with strict CSP.
- * - Streams the active user document at `/doc/file.<ext>` directly via `InputStream` (with HTTP 206
- *   Byte-Range support so large ZIP/OOXML archives never cause JVM heap spikes).
+ * - Streams the active user document at `/doc/file.<ext>` directly via `InputStream`, or a piece of it at
+ *   `?from=<first byte>&to=<the one after the last>`. Not with a Range header: a WebView takes the piece
+ *   out of what it is given once more, and any but the first comes out empty.
  */
 internal class OmniDocInterceptor(
     private val context: Context,
@@ -30,6 +31,13 @@ internal class OmniDocInterceptor(
                 "img-src 'self' data: blob:; font-src 'self' data: blob:; media-src 'self' data: blob:; " +
                 "connect-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; " +
                 "form-action 'none'; base-uri 'none'"
+
+        /** The bytes from [from] up to [to] of a document of [length], or null for the whole. */
+        fun pieceAsked(from: String?, to: String?, length: Long): LongRange? {
+            val first = from?.toLongOrNull() ?: return null
+            val end = minOf(to?.toLongOrNull() ?: return null, length)
+            return if (first in 0 until end) first until end else null
+        }
     }
 
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
@@ -44,7 +52,7 @@ internal class OmniDocInterceptor(
         val path = url.path ?: return denyResponse(404, "Not Found")
         return when {
             path.startsWith("/viewer/") -> serveBundledAsset(path.removePrefix("/viewer/"))
-            path.startsWith("/doc/") -> serveDocumentStream(request, url)
+            path.startsWith("/doc/") -> serveDocumentStream(url)
             else -> denyResponse(404, "Not Found")
         }
     }
@@ -71,33 +79,26 @@ internal class OmniDocInterceptor(
         }
     }
 
-    private fun serveDocumentStream(request: WebResourceRequest, url: Uri): WebResourceResponse {
+    private fun serveDocumentStream(url: Uri): WebResourceResponse {
         val source = sourceProvider() ?: return denyResponse(404, "No active document")
         val totalLen = source.contentLength(context)
         val headers = HashMap<String, String>().apply {
             put("Cache-Control", "no-store")
-            put("Accept-Ranges", "bytes")
             if (url.getQueryParameter("encoding") == "guess") {
                 source.guessTextEncoding(context)?.let { put("X-OmniDoc-Encoding", it) }
             }
         }
 
-        val rangeHeader = request.requestHeaders["Range"] ?: request.requestHeaders["range"]
-        if (!rangeHeader.isNullOrBlank() && totalLen > 0) {
-            val range = parseByteRange(rangeHeader, totalLen)
-            if (range != null) {
-                val (start, endInclusive) = range
-                val sliceLength = endInclusive - start + 1
-                val rawStream = source.openStream(context) ?: return denyResponse(404, "Cannot open stream")
-                if (!skipFully(rawStream, start)) {
-                    rawStream.close()
-                    return denyResponse(416, "Range Not Satisfiable")
-                }
-                headers["Content-Length"] = sliceLength.toString()
-                headers["Content-Range"] = "bytes $start-$endInclusive/$totalLen"
-                val bounded = BoundedInputStream(rawStream, sliceLength)
-                return WebResourceResponse("application/octet-stream", null, 206, "Partial Content", headers, bounded)
+        val piece = pieceAsked(url.getQueryParameter("from"), url.getQueryParameter("to"), totalLen)
+        if (piece != null) {
+            val whole = source.openStream(context) ?: return denyResponse(404, "Cannot open stream")
+            if (!skipFully(whole, piece.first)) {
+                whole.close()
+                return denyResponse(416, "Range Not Satisfiable")
             }
+            val length = piece.last - piece.first + 1
+            headers["Content-Length"] = length.toString()
+            return WebResourceResponse("application/octet-stream", null, 200, "OK", headers, BoundedInputStream(whole, length))
         }
 
         val stream = source.openStream(context) ?: return denyResponse(404, "Cannot open file")
@@ -105,27 +106,6 @@ internal class OmniDocInterceptor(
             headers["Content-Length"] = totalLen.toString()
         }
         return WebResourceResponse("application/octet-stream", null, 200, "OK", headers, stream)
-    }
-
-    private fun parseByteRange(header: String, totalLength: Long): Pair<Long, Long>? {
-        if (!header.startsWith("bytes=")) return null
-        val spec = header.removePrefix("bytes=").substringBefore(',').trim()
-        val dash = spec.indexOf('-')
-        if (dash < 0) return null
-        val left = spec.substring(0, dash).trim()
-        val right = spec.substring(dash + 1).trim()
-
-        return if (left.isEmpty()) {
-            val suffix = right.toLongOrNull() ?: return null
-            if (suffix <= 0) return null
-            val start = (totalLength - suffix).coerceAtLeast(0L)
-            start to (totalLength - 1)
-        } else {
-            val start = left.toLongOrNull() ?: return null
-            val end = if (right.isEmpty()) totalLength - 1 else (right.toLongOrNull() ?: return null)
-            if (start < 0 || start >= totalLength || end < start) return null
-            start to end.coerceAtMost(totalLength - 1)
-        }
     }
 
     private fun skipFully(stream: InputStream, bytesToSkip: Long): Boolean {

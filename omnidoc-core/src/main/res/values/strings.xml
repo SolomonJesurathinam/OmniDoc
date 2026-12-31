@@ -2,8 +2,10 @@
 <!-- Every word the viewers say. An app can translate or reword any of them by giving a string of the same name. -->
 <resources>
     <string name="omnidoc_word">Word document</string>
+    <string name="omnidoc_text">Text file</string>
     <string name="omnidoc_sheet">Spreadsheet</string>
     <string name="omnidoc_slides">Presentation</string>
+    <string name="omnidoc_pdf">PDF document</string>
     <string name="omnidoc_document">Document</string>
     <string name="omnidoc_unsupported">Unsupported file</string>
     <string name="omnidoc_back">Back</string>
@@ -26,6 +28,7 @@
     <string name="omnidoc_share">Share</string>
     <string name="omnidoc_open_elsewhere">Open in another app</string>
     <string name="omnidoc_print">Print or save as PDF</string>
+    <string name="omnidoc_print_pdf">Print</string>
     <string name="omnidoc_night">Night mode</string>
     <string name="omnidoc_pages">Pages</string>
     <string name="omnidoc_slides_label">Slides</string>

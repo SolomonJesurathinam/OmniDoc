@@ -30,6 +30,7 @@ var MARKUP = /^\s*<(\?xml|!doctype|html|head|meta|body|table)\b/i;
  * and measures the cells there are. [guessed] is the code page the app took the file for, or null.
  */
 function readWorkbook(bytes, guessed) {
+  if (isNoise(bytes)) throw new Error("This spreadsheet is damaged.");
   var text = csvText(bytes, guessed);
   if (text !== null) text = withSeparator(text);
   else {
@@ -42,6 +43,18 @@ function readWorkbook(bytes, guessed) {
   return text === null
     ? XLSX.read(bytes, { type: "array", cellDates: true, cellNF: true, dense: true, bookFiles: true, nodim: true, dateNF: "m/d/yyyy" })
     : XLSX.read(text, { type: "string", cellDates: true, dense: true, nodim: true });
+}
+
+/*
+ * Whether [bytes] are neither text nor a workbook, which SheetJS would show as cells of signs. Text
+ * has next to none of the signs that move a printer's head, and the binary files SheetJS knows
+ * by no name of their own begin with one of a few bytes.
+ */
+function isNoise(bytes) {
+  if (bytes[0] < 0x20 || /^(PK|\xD0\xCF|\xFF\xFE|\xFE\xFF|[\x83\x8B\x8C\x30\x31\x32\xF5\xFB])/.test(String.fromCharCode(bytes[0], bytes[1]))) return false;
+  var most = Math.min(bytes.length, 1024), odd = 0;
+  for (var i = 0; i < most; i++) if (bytes[i] < 9 || bytes[i] > 13 && bytes[i] < 32 && bytes[i] !== 26 && bytes[i] !== 27) odd++;
+  return odd > most / 20;
 }
 
 /*
