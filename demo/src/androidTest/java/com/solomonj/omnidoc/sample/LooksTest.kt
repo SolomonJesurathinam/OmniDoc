@@ -3,7 +3,6 @@ package com.solomonj.omnidoc.sample
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.webkit.WebView
-import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -39,7 +38,7 @@ class LooksTest(private val file: String, private val page: Int, private val nig
         val large = runBlocking(Dispatchers.Main) { viewer.view.pictureOf(page) } ?: throw AssertionError("No picture could be made")
         val now = Bitmap.createScaledBitmap(large, WIDE, large.height * WIDE / large.width, true)
         val screen = viewer.onPage { it.width }
-        File(folder(), "looks/$screen/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { now.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(testOutput(), "looks/$screen/$name.png").apply { parentFile!!.mkdirs() }.outputStream().use { now.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
         val assets = instrumentation.context.assets
         assumeTrue("No pictures for a screen $screen wide", assets.list("looks/$screen").orEmpty().isNotEmpty())
@@ -74,10 +73,6 @@ class LooksTest(private val file: String, private val page: Int, private val nig
         val drawn = all.count { unlike(one, it, blank, 0) || unlike(two, it, blank, 0) }
         return all.count { unlike(one, it, two, it) } / drawn.coerceAtLeast(1).toDouble()
     }
-
-    /** Where Gradle fetches files from after the tests. */
-    @Suppress("DEPRECATION")
-    private fun folder(): File = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File) ?: instrumentation.targetContext.externalMediaDirs.first()
 
     companion object {
         private const val WIDE = 360

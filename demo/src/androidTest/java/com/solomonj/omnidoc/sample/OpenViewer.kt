@@ -3,6 +3,7 @@ package com.solomonj.omnidoc.sample
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.graphics.Point
 import android.os.SystemClock
 import android.view.View
@@ -32,6 +33,10 @@ import java.util.regex.Pattern
 import com.solomonj.omnidoc.R as Words
 
 internal val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+
+/** Where Gradle fetches files from after the tests. */
+@Suppress("DEPRECATION")
+internal fun testOutput(): File = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File) ?: instrumentation.targetContext.externalMediaDirs.first()
 
 /** A document in one of the two viewers, seen as a person sees it (taps and words) and from inside (its controller and page). */
 class OpenViewer(file: File, compose: Boolean = false, features: Set<OmniDocFeature> = OmniDocFeature.standard()) : Closeable {
@@ -169,7 +174,15 @@ class OpenViewer(file: File, compose: Boolean = false, features: Set<OmniDocFeat
     private fun ours(what: BySelector) = By.copy(what).pkg(context.packageName)
 
     fun find(what: BySelector): UiObject2 =
-        looking(WAIT * 1000L) { device.findObject(ours(what)) } ?: throw AssertionError("Not on the screen: $what")
+        looking(WAIT * 1000L) { device.findObject(ours(what)) } ?: throw AssertionError("Not on the screen: $what, but ${inFront()}")
+
+    /** The windows on the screen, from the front, for a test that does not find what it looks for. A picture of it is kept too. */
+    private fun inFront(): String {
+        instrumentation.uiAutomation.takeScreenshot()?.let { picture ->
+            File(testOutput(), "failed").apply { mkdirs() }.resolve("${System.currentTimeMillis()}.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        return instrumentation.uiAutomation.windows.joinToString { "${it.title} (${it.root?.packageName})" }
+    }
 
     /** What [look] finds, within [millis]. The tests' own copy of the screen, which can fall behind it, is thrown away now and then. */
     private fun <T : Any> looking(millis: Long, look: () -> T?): T? {
