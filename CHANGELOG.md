@@ -9,6 +9,8 @@
 - A Word document with hundreds of drawings on a page opens about ten times sooner.
 - On a phone set to smaller or larger text, a document keeps its own letters, and so its own lines and pages.
 - Changing the view of a document or slides stays on the same page.
+- In the viewer of Android views, closing the search puts the keyboard away, which stayed over the document.
+- A page gone to while the keyboard is up stays where it was put as the keyboard goes, rather than coming down by its height, on a newer WebView.
 - Zoomed in, a page can be moved every way in the views that show one page at a time or pages side by side.
 - Zoomed in, those views leave no empty band under the top bar, a slide cannot be moved out of sight, and the thumbnails are out of the way.
 

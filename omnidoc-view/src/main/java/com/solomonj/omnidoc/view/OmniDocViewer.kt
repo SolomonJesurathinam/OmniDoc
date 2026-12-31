@@ -447,16 +447,8 @@ class OmniDocViewer @JvmOverloads constructor(context: Context, attrs: Attribute
             readSpeed.text = "${now.speed.toString().removeSuffix(".0")}×"
             readSpeed.contentDescription = context.getString(R.string.omnidoc_read_speed) + " " + readSpeed.text
         }
-        if (state.searchOpen && !query.hasFocus()) {
-            typing = true
-            query.setText(screen.controller.searchState.value.query)
-            typing = false
-            query.requestFocus()
-            query.post { keyboard(true) }
-        } else if (!state.searchOpen && query.hasFocus()) {
-            keyboard(false)
-            query.clearFocus()
-        }
+        // Not by its focus, which is lost as soon as the search bar is hidden
+        if (state.searchOpen != searchDrawn) keyboardFor(state.searchOpen, screen)
 
         // Out of sight and not gone, so that the height it takes when it is back stays known
         move(topBar, state.barsVisible, -1)
@@ -585,6 +577,23 @@ class OmniDocViewer @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun tellBack() {
         val screen = screen ?: return
         onBackWanted?.invoke(screen.wantsBack(screen.state.value, screen.controller.cellSelected.value))
+    }
+
+    /** Whether the search was open when last drawn. */
+    private var searchDrawn = false
+
+    private fun keyboardFor(search: Boolean, screen: OmniDocScreen) {
+        searchDrawn = search
+        if (!search) {
+            keyboard(false)
+            query.clearFocus()
+            return
+        }
+        typing = true
+        query.setText(screen.controller.searchState.value.query)
+        typing = false
+        query.requestFocus()
+        query.post { keyboard(true) }
     }
 
     private fun keyboard(up: Boolean, into: View = query) {
