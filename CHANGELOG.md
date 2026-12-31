@@ -1,6 +1,6 @@
 # Changes
 
-## Not yet released
+## 1.1.0
 - PDF files, in the same viewer: search, contents, links, selection, bookmarks, highlights, reading aloud, view modes, thumbnails, night mode, passwords, saving a page as a picture, and printing.
 - Going back through a long PDF shows its pages at once: each page seen keeps a small picture until it is drawn again.
 - The text and the first-page preview of PDF files.

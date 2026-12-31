@@ -12,8 +12,8 @@ android {
         applicationId = "com.solomonj.omnidoc.sample"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The smoke tests alone, unless Gradle is given -Pregression
         if (!project.hasProperty("regression")) testInstrumentationRunnerArguments["notAnnotation"] = "com.solomonj.omnidoc.sample.Regression"

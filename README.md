@@ -41,8 +41,8 @@ A file is known by what is in it, so a `.docx` named `.doc`, or a bank's web pag
 ### 1. Add the library
 From Maven Central, in `app/build.gradle.kts`, one of:
 ```kotlin
-implementation("com.solomonj.omnidoc:omnidoc-view:1.0.0")     // Android views
-implementation("com.solomonj.omnidoc:omnidoc-compose:1.0.0")  // Compose
+implementation("com.solomonj.omnidoc:omnidoc-view:1.1.0")     // Android views
+implementation("com.solomonj.omnidoc:omnidoc-compose:1.1.0")  // Compose
 ```
 
 ### 2. Android views, from Java or Kotlin

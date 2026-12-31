@@ -22,7 +22,7 @@ body:
     validations: { required: true }
   - type: input
     id: version
-    attributes: { label: OmniDoc version, placeholder: 1.0.0 }
+    attributes: { label: OmniDoc version, placeholder: 1.1.0 }
     validations: { required: true }
   - type: input
     id: phone
